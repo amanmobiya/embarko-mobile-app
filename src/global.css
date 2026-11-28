@@ -1,9 +1,49 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Design tokens, copied from the web panel (hostnsoft app/base.css). Keep the
+   names and values the same as there; change them there first. */
 :root {
-  --font-display:
-    Spline Sans, Inter, ui-sans-serif, system-ui, sans-serif, Apple Color Emoji, Segoe UI Emoji,
-    Segoe UI Symbol, Noto Color Emoji;
-  --font-mono:
-    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
-  --font-rounded: 'SF Pro Rounded', 'Hiragino Maru Gothic ProN', Meiryo, 'MS PGothic', sans-serif;
-  --font-serif: Georgia, 'Times New Roman', serif;
+  --bg: #f5f4f0;
+  --surface: #fdfdfb;
+  --surface-2: #eceae3;
+  --surface-3: #ddd7cc;
+  --ink: #1a1916;
+  --ink-soft: #6f6a62;
+  --ink-faint: #736d65;
+  --accent: #000000;
+  --accent-2: #2b2b2b;
+  --on-accent: #ffffff;
+  --line: #e5e1d8;
+  --line-strong: #d4cec3;
+  --line-control: #8f887e;
+  --ok: #16a34a;
+  --ok-ink: #15753a;
+  --warn: #b45309;
+  --info: #2563eb;
+  --danger: #dc2626;
+  --on-danger: #ffffff;
+}
+
+.dark:root {
+  --bg: #14130f;
+  --surface: #1c1b16;
+  --surface-2: #26241e;
+  --surface-3: #33302a;
+  --ink: #f2f0ea;
+  --ink-soft: #a8a299;
+  --ink-faint: #8e887e;
+  --accent: #f2f0ea;
+  --accent-2: #d9d6ce;
+  --on-accent: #14130f;
+  --line: #2e2b25;
+  --line-strong: #3b382f;
+  --line-control: #6f6a60;
+  --ok: #4ade80;
+  --ok-ink: #4ade80;
+  --warn: #fbbf24;
+  --info: #60a5fa;
+  --danger: #f87171;
+  --on-danger: #1a1208;
 }

@@ -1,0 +1,466 @@
+import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { toast } from 'sonner-native';
+
+import { membersApi, projectsApi } from '@/core/api/endpoints';
+import { errorMessage, HnsError } from '@/core/api/errors';
+import { useActiveWorkspace, useSession } from '@/core/auth/session';
+import { usePermissions } from '@/core/auth/usePermissions';
+import { invalidate } from '@/core/query/invalidate';
+import { keys } from '@/core/query/keys';
+import { queryClient } from '@/core/query/queryClient';
+import { Avatar } from '@/core/ui/Avatar';
+import { useColors } from '@/core/ui/colors';
+import { confirm } from '@/core/ui/confirm';
+import { Building2, Check, ChevronDown, Globe, Plus } from '@/core/ui/icons';
+import type { AccessLevel, AppAccessList, Project } from '@/shared/types';
+
+import { openModeOf, type OpenMode } from './access';
+import { useAppAccessList, useAppCan } from './hooks';
+import { APP } from './strings';
+
+type Person = AppAccessList['people'][number];
+
+/** The same words as the workspace's Members (hostnsoft app/lib/permissions.tsx). */
+const LEVEL_LABELS: Record<AccessLevel, string> = {
+  use: 'Can use',
+  edit: 'Can contribute',
+  full: 'Can edit',
+};
+const OFFERED_LEVELS: AccessLevel[] = ['use', 'edit', 'full'];
+
+const ROLE_LABELS: Record<string, string> = {
+  owner: 'Owner',
+  admin: 'Admin',
+  billing: 'Billing',
+  member: 'Member',
+};
+
+// A person is a face and a first name.
+const first = (p: { name: string | null; email: string | null }) =>
+  p.name?.trim().split(/\s+/)[0] || p.email || 'Someone';
+const nameOf = (p: { name: string | null; email: string | null }) => p.name || p.email || 'Someone';
+
+/** Where a person's access comes from, when it is not this app alone. */
+function fromWhere(p: Person): string | null {
+  if (p.source === 'workspace') return 'Every app';
+  if (p.source === 'role') return `${ROLE_LABELS[p.role] ?? 'Admin'} · every app`;
+  if (p.source === 'creator') return 'Added this app';
+  return null;
+}
+
+/**
+ * The app's Members tab: who can open it (after the web panel's AppMembers and
+ * AppOpenChoice). It asks one question, "Who can open it?", then lists the
+ * members.
+ *
+ * What the list means follows the answer. Public, or everyone at the
+ * workspace: everyone can already open it, so the list is who can change it
+ * and adding someone gives Can edit. Only members I pick: the list is who can
+ * open it and adding someone gives Can use.
+ *
+ * On the phone, a member added to this app alone can be changed or removed
+ * here. Someone whose access covers every app (their role, or "every app") is
+ * changed on the workspace's Members screen, because that changes all their
+ * apps at once.
+ */
+export function MembersTab({ project: p }: { project: Project }) {
+  const colors = useColors();
+  const companyId = useSession((s) => s.activeCompanyId);
+  const workspace = useActiveWorkspace()?.companyName || 'your workspace';
+  const { can, settled } = usePermissions();
+  const canManage = settled && can('members.manage');
+  const canLock = useAppCan(p.id)('app.settings');
+  const access = useAppAccessList(p, true);
+  const list = access.data ?? null;
+
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [openFor, setOpenFor] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+
+  const mode = openModeOf(p, list, picking);
+  const forAll = mode === 'link' || mode === 'everyone';
+  // Adding someone gives them what the list is a list of.
+  const addLevel: AccessLevel = forAll ? 'full' : 'use';
+  const listed = !list ? [] : forAll ? list.people.filter((x) => x.level !== 'use') : list.people;
+  // When everyone can open it, the ones to add are those who can only use it.
+  const addable = !list
+    ? []
+    : forAll
+      ? list.people.filter((x) => x.level === 'use' && !x.isYou && x.source === 'app')
+      : list.canAdd;
+
+  const reload = () =>
+    Promise.all([
+      queryClient.invalidateQueries({ queryKey: keys.appAccess(companyId ?? 'none', p.id) }),
+      companyId ? invalidate.projects(companyId) : undefined,
+    ]);
+
+  async function lock(locked: boolean) {
+    if (!companyId) return;
+    await projectsApi.setLock(companyId, p.id, locked);
+    // Answering here is answering the one-time "Make this app private?".
+    if (!p.lockPromptSeen) await projectsApi.lockPromptSeen(companyId, p.id).catch(() => {});
+  }
+
+  /** Gives the app to every member still missing it; then, coming from Public, makes it private. */
+  async function giveEveryone(userIds: string[], thenLock: boolean) {
+    if (!companyId) return;
+    // One call per member, five at a time: the API has no batch for one app.
+    let failed = 0;
+    for (let i = 0; i < userIds.length; i += 5) {
+      const done = await Promise.allSettled(
+        userIds.slice(i, i + 5).map((id) => membersApi.setAppAccess(companyId, p.id, id, 'use')),
+      );
+      failed += done.filter((r) => r.status === 'rejected').length;
+    }
+    if (failed) {
+      const who =
+        failed === userIds.length ? 'everyone' : `${failed} ${failed === 1 ? 'member' : 'members'}`;
+      setError(
+        thenLock
+          ? `Couldn’t give this app to ${who}, so it is still public. Try again.`
+          : `Couldn’t give this app to ${who}. Try again.`,
+      );
+    } else {
+      // If any grant had failed it would stay public: locking then would shut those members out.
+      if (thenLock) await lock(true);
+      toast.success(`Private. Everyone at ${workspace} can open it.`);
+    }
+    setPicking(failed > 0 && !thenLock);
+  }
+
+  const choose = useMutation({
+    mutationFn: async (next: OpenMode) => {
+      setError(null);
+      if (next === 'link') {
+        await lock(false);
+        setPicking(false);
+        toast.success('Public. Anyone with the link can open it.');
+        return;
+      }
+      if (next === 'picked') {
+        if (!p.isLocked) {
+          await lock(true);
+          toast.success('Private. Only the members you pick can open it.');
+        }
+        setPicking(true);
+        return;
+      }
+      // Everyone at the workspace. Members who reach apps one by one and
+      // don't have this one must get it first, or making it private would
+      // shut them out of an app they could open a moment ago.
+      if (!list || !list.complete) {
+        setError(
+          list
+            ? 'Couldn’t read every member, so this can’t be changed right now. Try again in a moment.'
+            : 'Still reading who can open it. Try again in a moment.',
+        );
+        return;
+      }
+      const missing = list.canAdd;
+      if (missing.length === 0) {
+        if (!p.isLocked) await lock(true);
+        setPicking(false);
+        toast.success(`Private. Everyone at ${workspace} can open it.`);
+        return;
+      }
+      if (!canManage) {
+        setError(
+          `${missing.length === 1 ? '1 member only has' : `${missing.length} members only have`} some apps. Someone who manages members can give them this one; until then, pick who can open it.`,
+        );
+        return;
+      }
+      await new Promise<void>((resolve) => {
+        const wasPublic = !p.isLocked;
+        confirm({
+          title: p.isLocked
+            ? `Let everyone at ${workspace} open it?`
+            : `Make it private to everyone at ${workspace}?`,
+          body: `${missing.length === 1 ? '1 member who only has some apps gets' : `${missing.length} members who only have some apps get`} this one too, as Can use, so they can still open it.`,
+          cta: p.isLocked ? 'Let everyone open it' : 'Make it private',
+          onConfirm: () =>
+            void giveEveryone(
+              missing.map((m) => m.userId),
+              wasPublic,
+            ).finally(resolve),
+          // Backed out: nothing changes.
+          onCancel: resolve,
+        });
+      });
+    },
+    onError: (e) =>
+      setError(
+        e instanceof HnsError && e.code === 'orphan_project'
+          ? 'A temporary app can’t be made private. Keep it first.'
+          : errorMessage(e),
+      ),
+    onSettled: reload,
+  });
+
+  const setOne = useMutation({
+    mutationFn: (v: { userId: string; level: AccessLevel | null; done: string }) =>
+      membersApi.setAppAccess(companyId as string, p.id, v.userId, v.level),
+    onMutate: () => setError(null),
+    onSuccess: (_, v) => {
+      toast.success(v.done);
+      setOpenFor(null);
+    },
+    onError: (e) => setError(errorMessage(e)),
+    onSettled: reload,
+  });
+
+  function askRemove(person: Person) {
+    confirm({
+      title: `Remove ${nameOf(person)} from ${p.name}?`,
+      body: 'They can no longer open it. Their other apps are not touched.',
+      cta: 'Remove',
+      destructive: true,
+      onConfirm: () =>
+        setOne.mutate({
+          userId: person.userId,
+          level: null,
+          done: `${nameOf(person)} can no longer open ${p.name}`,
+        }),
+    });
+  }
+
+  const busy = choose.isPending;
+  const isPrivate = p.isLocked;
+
+  return (
+    <ScrollView contentContainerClassName="gap-3 px-5 pb-10 pt-5">
+      <Text accessibilityRole="header" className="text-base font-bold text-foreground">
+        {APP.whoCanOpen}
+      </Text>
+
+      <View accessibilityRole="radiogroup" className="border border-border bg-card">
+        <Option
+          on={!isPrivate}
+          icon={<Globe size={20} color={colors.foreground} />}
+          label={APP.public}
+          hint={APP.publicHint}
+          disabled={!canLock || busy}
+          onPress={() => isPrivate && choose.mutate('link')}
+        />
+        <View className="h-px bg-border" />
+        <Option
+          on={isPrivate}
+          icon={<Building2 size={20} color={colors.foreground} />}
+          label={APP.privateWord}
+          hint={APP.privateHint(workspace)}
+          disabled={!canLock || busy}
+          onPress={() => !isPrivate && choose.mutate('everyone')}
+        />
+        {/* The second question shows only under Private. */}
+        {isPrivate ? (
+          <View className="gap-1 border-t border-border py-1 pl-11 pr-3">
+            <Option
+              small
+              on={mode === 'everyone'}
+              label={APP.everyoneAt(workspace)}
+              disabled={!canLock || busy || (!canManage && mode === 'picked')}
+              onPress={() => mode !== 'everyone' && choose.mutate('everyone')}
+            />
+            <Option
+              small
+              on={mode === 'picked'}
+              label={APP.onlyPicked}
+              hint="The list below decides."
+              disabled={!canLock || !canManage || busy}
+              onPress={() => mode !== 'picked' && choose.mutate('picked')}
+            />
+          </View>
+        ) : null}
+      </View>
+
+      {error ? (
+        <Text accessibilityRole="alert" className="text-base text-destructive">
+          {error}
+        </Text>
+      ) : null}
+
+      {!list ? (
+        access.isError ? (
+          <Text accessibilityRole="alert" className="text-base text-destructive">
+            {errorMessage(access.error)}
+          </Text>
+        ) : (
+          <Text className="text-base text-muted-foreground">{APP.membersLoading}</Text>
+        )
+      ) : mode === null ? null : (
+        <>
+          <Text className="mt-3 text-sm font-semibold uppercase text-faint">
+            {forAll ? APP.whoCanChange : APP.whoCanOpenList}
+          </Text>
+
+          <View className="border border-border bg-card">
+            {listed.map((person, i) => {
+              const editable = canManage && !person.isYou && person.source === 'app';
+              const open = openFor === person.userId;
+              const where = fromWhere(person);
+              return (
+                <View key={person.userId} className={i > 0 ? 'border-t border-border' : ''}>
+                  <Pressable
+                    accessibilityRole={editable ? 'button' : undefined}
+                    accessibilityState={editable ? { expanded: open } : undefined}
+                    disabled={!editable}
+                    onPress={() => setOpenFor(open ? null : person.userId)}
+                    className="min-h-[56px] flex-row items-center gap-3 px-3 active:bg-muted"
+                  >
+                    <Avatar
+                      name={person.name}
+                      email={person.email}
+                      avatarUrl={person.avatarUrl}
+                      size={28}
+                    />
+                    <View className="flex-1">
+                      <Text className="text-base text-foreground" numberOfLines={1}>
+                        {first(person)}
+                        {person.isYou ? (
+                          <Text className="text-muted-foreground"> (you)</Text>
+                        ) : null}
+                      </Text>
+                      {where ? (
+                        <Text className="text-xs text-muted-foreground">{where}</Text>
+                      ) : null}
+                    </View>
+                    <Text className="text-sm text-muted-foreground">
+                      {LEVEL_LABELS[person.level]}
+                    </Text>
+                    {editable ? <ChevronDown size={16} color={colors.mutedForeground} /> : null}
+                  </Pressable>
+
+                  {open ? (
+                    <View className="border-t border-border bg-background py-1 pl-12 pr-3">
+                      {OFFERED_LEVELS.map((level) => (
+                        <Option
+                          key={level}
+                          small
+                          on={person.level === level}
+                          label={LEVEL_LABELS[level]}
+                          disabled={setOne.isPending}
+                          onPress={() =>
+                            person.level !== level &&
+                            setOne.mutate({
+                              userId: person.userId,
+                              level,
+                              done: `${nameOf(person)} · ${LEVEL_LABELS[level]} on ${p.name}`,
+                            })
+                          }
+                        />
+                      ))}
+                      <Pressable
+                        accessibilityRole="button"
+                        disabled={setOne.isPending}
+                        onPress={() => askRemove(person)}
+                        className="min-h-[44px] justify-center active:opacity-70"
+                      >
+                        <Text className="text-base text-destructive">Remove from this app</Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })}
+            {listed.length === 0 ? (
+              <Text className="p-3 text-base text-muted-foreground">Nobody yet.</Text>
+            ) : null}
+          </View>
+
+          {canManage && addable.length > 0 ? (
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityState={{ expanded: adding }}
+                onPress={() => setAdding((on) => !on)}
+                className="min-h-[44px] flex-row items-center gap-2 self-start active:opacity-70"
+              >
+                <Plus size={18} color={colors.foreground} />
+                <Text className="text-base font-medium text-foreground">
+                  {forAll ? 'Add someone who can edit it' : 'Add a member'}
+                </Text>
+              </Pressable>
+              {adding ? (
+                <View className="border border-border bg-card">
+                  {addable.map((person, i) => (
+                    <Pressable
+                      key={person.userId}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Add ${nameOf(person)}, ${LEVEL_LABELS[addLevel]}`}
+                      disabled={setOne.isPending}
+                      onPress={() =>
+                        setOne.mutate({
+                          userId: person.userId,
+                          level: addLevel,
+                          done: `${nameOf(person)} · ${LEVEL_LABELS[addLevel]} on ${p.name}`,
+                        })
+                      }
+                      className={`min-h-[52px] flex-row items-center gap-3 px-3 active:bg-muted ${
+                        i > 0 ? 'border-t border-border' : ''
+                      }`}
+                    >
+                      <Avatar
+                        name={person.name}
+                        email={person.email}
+                        avatarUrl={person.avatarUrl}
+                        size={28}
+                      />
+                      <Text className="flex-1 text-base text-foreground" numberOfLines={1}>
+                        {nameOf(person)}
+                      </Text>
+                      <Text className="text-sm text-muted-foreground">
+                        {LEVEL_LABELS[addLevel]}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+              ) : null}
+            </>
+          ) : null}
+        </>
+      )}
+    </ScrollView>
+  );
+}
+
+/** One choice of a question: a mark that it is chosen, its words, and one line. */
+function Option({
+  on,
+  label,
+  hint,
+  icon,
+  small = false,
+  disabled = false,
+  onPress,
+}: {
+  on: boolean;
+  label: string;
+  hint?: string;
+  icon?: React.ReactNode;
+  small?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const colors = useColors();
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected: on, disabled }}
+      disabled={disabled}
+      onPress={onPress}
+      className={`flex-row items-center gap-3 active:opacity-70 ${
+        small ? 'min-h-[44px]' : 'min-h-[60px] px-3'
+      } ${disabled && !on ? 'opacity-50' : ''}`}
+    >
+      {icon}
+      <View className="flex-1">
+        <Text className={`text-base text-foreground ${on ? 'font-semibold' : ''}`}>{label}</Text>
+        {hint ? <Text className="text-sm text-muted-foreground">{hint}</Text> : null}
+      </View>
+      {on ? <Check size={18} color={colors.foreground} /> : null}
+    </Pressable>
+  );
+}
