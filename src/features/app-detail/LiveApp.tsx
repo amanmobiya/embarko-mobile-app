@@ -5,8 +5,6 @@ import { StyleSheet } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { WebView } from 'react-native-webview';
 
-import { appHost, appUrl } from '@/shared/site';
-
 import { staysInApp } from './navigation';
 
 /** Wait for the screen to finish sliding in before the app starts loading (the web waits the same 250ms). */
@@ -21,14 +19,16 @@ const START_DELAY_MS = 250;
  * - it shows nothing until it has loaded, then fades in over the cover,
  * - a failure calls `onFailed`, and the cover says so instead of a white page.
  *
- * Only for a Public app that is Live. A Private app would show its lock page
- * here, because this WebView is not signed in on the app's own address.
+ * Only for a Public app that is Live, or a preview that is up. A Private app
+ * would show its lock page here, because this WebView is not signed in on the
+ * app's own address.
  */
-export function LiveApp({ slug, onFailed }: { slug: string; onFailed: () => void }) {
+export function LiveApp({ url, onFailed }: { url: string; onFailed: () => void }) {
   const [mount, setMount] = useState(false);
   const opacity = useSharedValue(0);
   const fade = useAnimatedStyle(() => ({ opacity: opacity.get() }));
-  const host = appHost(slug);
+  // Its own address: the live app's, or a preview's.
+  const host = /^https?:\/\/([^/?#:]+)/i.exec(url)?.[1] ?? '';
 
   useEffect(() => {
     const timer = setTimeout(() => setMount(true), START_DELAY_MS);
@@ -40,7 +40,7 @@ export function LiveApp({ slug, onFailed }: { slug: string; onFailed: () => void
   return (
     <Animated.View style={[StyleSheet.absoluteFill, fade]} pointerEvents="box-none">
       <WebView
-        source={{ uri: appUrl(slug) }}
+        source={{ uri: url }}
         style={styles.web}
         onLoadEnd={() => {
           // .set(), not .value =, so the React Compiler leaves it alone.

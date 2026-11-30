@@ -27,6 +27,9 @@ export const HOME = {
   billingLine: 'Apps aren’t part of the Billing role, so none show here.',
 
   menuSwitch: 'Switch workspace',
+  menuInvite: 'Invite members',
+  menuBilling: 'Billing',
+  menuProfile: 'Your profile',
   menuLogOut: 'Log out',
   privateApp: 'Private',
 } as const;

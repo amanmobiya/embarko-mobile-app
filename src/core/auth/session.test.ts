@@ -3,6 +3,17 @@
  * what the app opens on, what ends a session, and what logging out calls.
  */
 
+// Analytics is its own concern, with the phone's own code behind it: here it
+// only needs to be told who signed in and that they signed out.
+const mockIdentify = jest.fn();
+const mockReset = jest.fn();
+jest.mock('@/core/analytics/posthog', () => ({
+  identify: (id: string) => mockIdentify(id),
+  group: jest.fn(),
+  resetAnalytics: () => mockReset(),
+  capture: jest.fn(),
+}));
+
 const mockKeychain = new Map<string, string>();
 jest.mock('expo-secure-store', () => ({
   AFTER_FIRST_UNLOCK: 1,
@@ -79,6 +90,8 @@ beforeEach(() => {
   mockKeychain.clear();
   mockDisk.clear();
   calls = [];
+  mockIdentify.mockClear();
+  mockReset.mockClear();
   respond = () => ({ status: 200, body: ME });
   installFetch();
 });
@@ -151,6 +164,7 @@ describe('signInWithToken', () => {
     expect(calls[1].token).toBe('fresh');
     expect(session.getState().status).toBe('authed');
     expect(mockKeychain.get('embarko.token')).toBe('fresh');
+    expect(mockIdentify).toHaveBeenCalledWith('1');
   });
 
   it('stores nothing and says why when the token is refused', async () => {
@@ -202,6 +216,8 @@ describe('signOut', () => {
     expect(session.getState().status).toBe('anon');
     expect(mockKeychain.has('embarko.token')).toBe(false);
     expect(mockDisk.size).toBe(0);
+    // The next person on this phone is someone else.
+    expect(mockReset).toHaveBeenCalled();
   });
 
   it('still wipes the phone when both calls fail', async () => {

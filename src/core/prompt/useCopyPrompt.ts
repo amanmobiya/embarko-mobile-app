@@ -2,6 +2,7 @@ import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
 import { useEffect, useRef, useState } from 'react';
 
+import { capture } from '@/core/analytics/posthog';
 import { tokensApi } from '@/core/api/endpoints';
 import { HnsError } from '@/core/api/errors';
 import { useSession } from '@/core/auth/session';
@@ -22,6 +23,13 @@ type Options = {
    * Developer. Leave out for a prompt that carries no key.
    */
   keyLabel?: string;
+  /**
+   * The event to count when the copy lands, by the web panel's names:
+   * "prompt_copied" unless another is given ("fix_with_ai_clicked"…).
+   */
+  event?: { name: string; props?: Record<string, string | number | boolean | null> };
+  /** Work to do before the text is built, after the key (a fresh code link). */
+  prepare?: () => Promise<void>;
   /** The prompt's text, with the key when there is one. */
   build: (token: string | null) => string;
   onCopied?: () => void;
@@ -35,7 +43,7 @@ type Options = {
  * With no key (the API refused or could not be reached) the prompt is still
  * copied: the AI asks for one or uses one it saved. `note` says so.
  */
-export function useCopyPrompt({ keyLabel, build, onCopied }: Options) {
+export function useCopyPrompt({ keyLabel, event, prepare, build, onCopied }: Options) {
   const companyId = useSession((s) => s.activeCompanyId);
   const [phase, setPhase] = useState<CopyPhase>('idle');
   const [note, setNote] = useState<string | null>(null);
@@ -74,6 +82,8 @@ export function useCopyPrompt({ keyLabel, build, onCopied }: Options) {
       }
     }
 
+    if (prepare) await prepare().catch(() => {});
+
     try {
       await Clipboard.setStringAsync(build(token));
     } catch {
@@ -83,6 +93,7 @@ export function useCopyPrompt({ keyLabel, build, onCopied }: Options) {
     }
 
     void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    capture(event?.name ?? 'prompt_copied', event?.props);
     onCopied?.();
     setPhase('copied');
     if (reset.current) clearTimeout(reset.current);

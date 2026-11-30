@@ -76,12 +76,18 @@ inlined into the app), so nothing secret goes there. Read them only through
 
 ## Build progress
 
-| Module                 | State                                                                                                                       |
-| ---------------------- | --------------------------------------------------------------------------------------------------------------------------- |
-| 0. Project setup       | Built                                                                                                                       |
-| 1. Sign-in and session | Built, except opening the sign-in page (waiting for its URL)                                                                |
-| 2. API and data layer  | Built                                                                                                                       |
-| 3. Navigation          | Built                                                                                                                       |
-| 4. Home                | Built                                                                                                                       |
-| 5. App detail          | Built: the app, its four tabs and six Details pages. Left out: changing the web address, alerts, Working together, previews |
-| 6 to 11. Screens       | Not started                                                                                                                 |
+| Module                                               | State                                                                                                          |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| 0. Project setup                                     | Built                                                                                                          |
+| 1. Sign-in and session                               | Built, except opening the sign-in page (waiting for its URL)                                                   |
+| 2. API and data layer                                | Built                                                                                                          |
+| 3. Navigation                                        | Built                                                                                                          |
+| 4. Home                                              | Built                                                                                                          |
+| 5. App detail                                        | Built: the app with previews, four tabs, six Details pages, alerts, Working together, and Members with invites |
+| 6. Members                                           | Built                                                                                                          |
+| 7. Capabilities                                      | Built                                                                                                          |
+| 8. Settings and Developer                            | Built                                                                                                          |
+| 9. Billing (view only)                               | Built                                                                                                          |
+| 10. Your profile, Refer & earn, Showcase             | Built                                                                                                          |
+| 11. Connect your AI and Switch workspace             | Built                                                                                                          |
+| Analytics, offline line, error screen, limit notices | Built                                                                                                          |

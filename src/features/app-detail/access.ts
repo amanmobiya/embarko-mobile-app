@@ -1,4 +1,4 @@
-import type { AppAccessList, Project } from '@/shared/types';
+import type { AccessLevel, AppAccessList, AppGrant, Project } from '@/shared/types';
 
 /**
  * Who can open the app, in one word or a count. Ported from the web panel:
@@ -55,4 +55,29 @@ export function openModeOf(
   if (picking) return 'picked';
   if (!list) return null;
   return list.complete && list.canAdd.length === 0 ? 'everyone' : 'picked';
+}
+
+/**
+ * Someone who has every app at one level, limited to chosen apps: this app
+ * gets `next` (or is left out when next is null), every other app keeps the
+ * level they have today. Apps they added stay theirs, so they are left out.
+ * Ported from the web panel's grantsKeepingOthers (SharePanel.tsx).
+ */
+export function grantsKeepingOthers(
+  projects: Pick<Project, 'id' | 'createdBy'>[],
+  userId: string,
+  projectId: string,
+  previous: AccessLevel,
+  next: AccessLevel | null,
+): AppGrant[] {
+  const grants: AppGrant[] = [];
+  for (const app of projects) {
+    if (app.createdBy === userId) continue;
+    if (app.id === projectId) {
+      if (next) grants.push({ projectId: app.id, level: next });
+      continue;
+    }
+    grants.push({ projectId: app.id, level: previous });
+  }
+  return grants;
 }

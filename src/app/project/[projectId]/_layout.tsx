@@ -19,6 +19,9 @@ export default function AppLayout() {
       <Stack.Screen name="index" />
       <Stack.Screen name="menu" options={sheet} />
       <Stack.Screen name="deploy" options={sheet} />
+      <Stack.Screen name="previews" options={{ ...sheet, sheetAllowedDetents: [0.5, 0.9] }} />
+      <Stack.Screen name="put-live" options={{ ...sheet, sheetAllowedDetents: [0.6, 0.95] }} />
+      <Stack.Screen name="ask-review" options={sheet} />
       {/* The pages under Details push over the app. */}
       <Stack.Screen name="versions" />
       <Stack.Screen name="domain" />

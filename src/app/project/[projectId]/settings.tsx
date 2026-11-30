@@ -5,38 +5,60 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { toast } from 'sonner-native';
 
 import { projectsApi } from '@/core/api/endpoints';
-import { errorMessage } from '@/core/api/errors';
+import { errorMessage, HnsError } from '@/core/api/errors';
 import { useSession } from '@/core/auth/session';
 import { invalidate } from '@/core/query/invalidate';
 import { Button } from '@/core/ui/Button';
 import { useColors } from '@/core/ui/colors';
 import { confirm } from '@/core/ui/confirm';
 import { Check } from '@/core/ui/icons';
+import { AlertsSection } from '@/features/app-detail/AlertsSection';
 import { useAppCan, useProject } from '@/features/app-detail/hooks';
+import { WorkingTogether } from '@/features/app-detail/WorkingTogether';
 import { PageFrame } from '@/features/app-detail/PageFrame';
-import { appHost } from '@/shared/site';
+import { APP_DOMAIN, appHost } from '@/shared/site';
 import type { Project } from '@/shared/types';
 
 /** How long an app stays in the Trash before it is deleted for good (the API's number). */
 const TRASH_DAYS = 30;
 
+/**
+ * A live app's address change takes minutes, far longer than one request, so
+ * the API accepts it and the outcome is asked for every 3 seconds, for up to
+ * 6 minutes (the web's numbers). Returns null when it worked, or the reason
+ * in words. A 404 means the server has forgotten the move, which only happens
+ * to finished ones, so it counts as done.
+ */
+async function awaitSlugChange(companyId: string, projectId: string): Promise<string | null> {
+  const deadline = Date.now() + 6 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 3000));
+    try {
+      const status = await projectsApi.slugChangeStatus(companyId, projectId);
+      if (status.state === 'succeeded') return null;
+      if (status.state === 'failed') return status.reason ?? 'Couldn’t move your app.';
+    } catch (e) {
+      if (e instanceof HnsError && e.status === 404) return null;
+      // A blip while asking says nothing about the move itself. Keep waiting.
+    }
+  }
+  return 'Your app is taking longer than usual to move. Check again in a minute to see where it got to.';
+}
+
 /** Whether the API has the Trash for this app (an older API has no such field). */
 const canTrash = (p: Project) => 'trashedAt' in p && !p.trashedAt && !p.isOrphan;
 
 /**
- * Name and removal: rename the app, hand it to another workspace, move it to
- * the Trash, or delete it for good (after the web panel's app Settings page).
- *
- * Not here yet: changing the web address (it takes a live app offline for a
- * few minutes and must be watched to the end), who hears when it breaks
- * (alerts), and the Working together setting.
+ * Name, alerts and removal: rename the app, change its web address, choose
+ * who hears when it breaks, hand it to another workspace, move it to the
+ * Trash, or delete it for good (after the web panel's app Settings page).
  */
 export default function AppSettingsPage() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
   const { project } = useProject(projectId);
 
   return (
-    <PageFrame title="Name and removal" appName={project?.name}>
+    <PageFrame title="Name, alerts and removal" appName={project?.name}>
       {project ? <Body project={project} /> : null}
     </PageFrame>
   );
@@ -56,6 +78,8 @@ function Body({ project: p }: { project: Project }) {
   const others = (me?.companies ?? []).filter((c) => c.companyId !== companyId);
 
   const [name, setName] = useState(p.name);
+  const [slug, setSlug] = useState(p.slug);
+  const [editingSlug, setEditingSlug] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [typed, setTyped] = useState('');
@@ -70,6 +94,42 @@ function Body({ project: p }: { project: Project }) {
       return refresh();
     },
   });
+
+  // A live app is offline for a few minutes while it moves; one that never
+  // deployed changes at once.
+  const hasDeployed = Boolean(p.currentDeploymentId);
+  const changeAddress = useMutation({
+    mutationFn: async (next: string) => {
+      const result = await projectsApi.changeSlug(companyId as string, p.id, next);
+      // A live app has only been accepted: the outcome is collected separately.
+      if (result && 'moving' in result) {
+        const problem = await awaitSlugChange(companyId as string, p.id);
+        if (problem) throw new Error(problem);
+      }
+      return next;
+    },
+    onSuccess: (next) => {
+      toast.success('Web address updated', { description: `Your app is now at ${appHost(next)}` });
+      setEditingSlug(false);
+      return refresh();
+    },
+  });
+
+  function askChangeAddress() {
+    const next = slug.trim().toLowerCase();
+    if (!next || next === p.slug) return;
+    confirm({
+      title: `Move this app to ${appHost(next)}?`,
+      body:
+        `${appHost(p.slug)} stops working straight away — there is no redirect, and the old address becomes available for someone else to take. Anything pointing at it needs updating: links you have shared, and the app name in any CI job or saved agent prompt that deploys this app.` +
+        (hasDeployed
+          ? '\n\nYour app will be offline for a few minutes while it moves, and it keeps everything it has stored. Keep this screen open. If anything goes wrong it is put back exactly as it was.'
+          : ''),
+      cta: hasDeployed ? 'Move the app' : 'Change address',
+      destructive: true,
+      onConfirm: () => changeAddress.mutate(next),
+    });
+  }
 
   const move = useMutation({
     mutationFn: (to: string) => projectsApi.move(companyId as string, p.id, to),
@@ -134,7 +194,7 @@ function Body({ project: p }: { project: Project }) {
   }
 
   const trashable = canTrash(p);
-  const failure = rename.error ?? move.error ?? trash.error ?? remove.error;
+  const failure = rename.error ?? changeAddress.error ?? move.error ?? trash.error ?? remove.error;
 
   return (
     <ScrollView
@@ -177,8 +237,75 @@ function Body({ project: p }: { project: Project }) {
       </Section>
 
       <Section title="Web address">
-        <Text className="font-mono text-base text-foreground">{appHost(p.slug)}</Text>
+        {!editingSlug ? (
+          <View className="flex-row items-center gap-3">
+            <Text className="flex-1 font-mono text-base text-foreground">{appHost(p.slug)}</Text>
+            {canChange ? (
+              <Button
+                variant="outline"
+                onPress={() => {
+                  setSlug(p.slug);
+                  changeAddress.reset();
+                  setEditingSlug(true);
+                }}
+              >
+                Change
+              </Button>
+            ) : null}
+          </View>
+        ) : (
+          <>
+            <Text className="text-base text-muted-foreground">
+              The first part of your app’s web address, and the name your AI uses for it. Small
+              letters, numbers and dashes only.{' '}
+              {hasDeployed
+                ? 'Moving a live app takes it offline for a few minutes, so it’s limited to one change a week.'
+                : 'Changing it now is instant, because this app hasn’t deployed yet.'}
+            </Text>
+            <View className="flex-row items-center gap-2">
+              <TextInput
+                value={slug}
+                // Lowercased as you type, because the address really is lowercase.
+                onChangeText={(text) => setSlug(text.toLowerCase())}
+                maxLength={63}
+                accessibilityLabel="App web address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                spellCheck={false}
+                autoFocus
+                editable={!changeAddress.isPending}
+                className="min-h-[44px] flex-1 border border-input bg-card px-3 font-mono text-base text-foreground"
+              />
+              <Text className="font-mono text-sm text-muted-foreground">.{APP_DOMAIN}</Text>
+            </View>
+            {changeAddress.isPending && hasDeployed ? (
+              <Text className="text-sm text-muted-foreground">
+                Moving your app. This takes a few minutes; keep this screen open.
+              </Text>
+            ) : null}
+            <View className="flex-row gap-2">
+              <Button
+                busy={changeAddress.isPending}
+                disabled={!slug.trim() || slug.trim() === p.slug}
+                onPress={askChangeAddress}
+              >
+                {changeAddress.isPending ? (hasDeployed ? 'Moving…' : 'Saving…') : 'Save'}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={changeAddress.isPending}
+                onPress={() => setEditingSlug(false)}
+              >
+                Cancel
+              </Button>
+            </View>
+          </>
+        )}
       </Section>
+
+      {canChange && !p.isOrphan ? <WorkingTogether project={p} /> : null}
+
+      {!p.isOrphan ? <AlertsSection projectId={p.id} /> : null}
 
       {others.length > 0 && canMove ? (
         <Section title="Move to another workspace">

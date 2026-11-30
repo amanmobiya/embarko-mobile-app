@@ -1,4 +1,5 @@
-import { Text, View } from 'react-native';
+import { useRouter } from 'expo-router';
+import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PutOnline } from '@/features/home/PutOnline';
@@ -12,6 +13,7 @@ import { useProjects } from '@/features/home/useProjects';
  */
 export default function PutOnlineSheet() {
   const insets = useSafeAreaInsets();
+  const router = useRouter();
   const count = useProjects().data?.length ?? 0;
 
   return (
@@ -21,6 +23,17 @@ export default function PutOnlineSheet() {
       </Text>
       <Text className="mb-4 text-base text-muted-foreground">{HOME.putOnlineLine}</Text>
       <PutOnline steps={HOME.putOnlineSteps} appCount={count} />
+      {/* For an AI that asks for a key instead of taking the prompt. */}
+      <Pressable
+        accessibilityRole="link"
+        onPress={() => {
+          router.back();
+          router.push('/connect');
+        }}
+        className="mt-3 min-h-[44px] justify-center active:opacity-70"
+      >
+        <Text className="text-sm text-muted-foreground underline">Connect your AI</Text>
+      </Pressable>
     </View>
   );
 }

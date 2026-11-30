@@ -1,19 +1,27 @@
 import '../global.css';
 
 import * as Device from 'expo-device';
-import { Stack } from 'expo-router';
+import { Stack, usePathname, type ErrorBoundaryProps } from 'expo-router';
 import * as ScreenOrientation from 'expo-screen-orientation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
+import { Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { Toaster } from 'sonner-native';
 
+import { screen } from '@/core/analytics/posthog';
 import { useSession } from '@/core/auth/session';
 import { QueryProvider } from '@/core/query/QueryProvider';
+import { applySavedAppearance } from '@/core/ui/appearance';
+import { Button } from '@/core/ui/Button';
 import { useColors } from '@/core/ui/colors';
+import { OfflineBanner } from '@/core/ui/OfflineBanner';
 
 SplashScreen.preventAutoHideAsync();
+
+// Light, dark or the phone's own choice, set before the first screen draws.
+applySavedAppearance();
 
 // Reads only the phone (the keychain and what was remembered), so the first
 // screen is already the right one: no spinner before Home for a returning
@@ -26,9 +34,32 @@ useSession.getState().boot();
  * Signed out → sign-in. A screen that is not allowed is not there to reach,
  * so a link to it lands on the first screen that is.
  */
+/**
+ * If a screen breaks while drawing, this shows in its place: plain words and
+ * a way to carry on. Never a red error screen or a stack.
+ */
+export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
+  return (
+    <View className="flex-1 items-center justify-center gap-4 bg-background px-8">
+      <Text accessibilityRole="header" className="text-center text-2xl font-bold text-foreground">
+        Something went wrong
+      </Text>
+      <Text className="text-center text-base text-muted-foreground">
+        This screen couldn’t be shown. Nothing was changed.
+      </Text>
+      <Button onPress={() => void retry()}>Reload</Button>
+    </View>
+  );
+}
+
 export default function RootLayout() {
   const status = useSession((s) => s.status);
   const colors = useColors();
+  // Screen views, counted in one place.
+  const pathname = usePathname();
+  useEffect(() => {
+    screen(pathname);
+  }, [pathname]);
 
   useEffect(() => {
     // Phones stay in portrait; tablets may rotate. iOS reads this from the
@@ -43,6 +74,7 @@ export default function RootLayout() {
     <GestureHandlerRootView style={{ flex: 1 }}>
       <QueryProvider>
         <StatusBar style="auto" />
+        <OfflineBanner />
         <Stack
           screenOptions={{
             headerShown: false,
@@ -55,6 +87,11 @@ export default function RootLayout() {
             <Stack.Screen name="(panel)" />
             {/* An app opens over the tabs, so it gets the full height. */}
             <Stack.Screen name="project/[projectId]" />
+            <Stack.Screen name="billing" />
+            <Stack.Screen name="profile" />
+            <Stack.Screen name="refer" />
+            <Stack.Screen name="showcase" />
+            <Stack.Screen name="connect" />
             {/* Short choices are native bottom sheets, not full screens. */}
             <Stack.Screen
               name="put-online"

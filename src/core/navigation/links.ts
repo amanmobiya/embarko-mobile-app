@@ -70,6 +70,19 @@ export function resolveLink(input: string): LinkTarget {
   if (path === '/app/people' || path === '/app/members') return route('/members');
   if (path === '/app/capabilities') return route('/capabilities');
   if (path === '/app/settings') return route('/settings');
+  // The agent guide sends people to /app/tokens for a key; it lives here now.
+  if (path === '/app/settings/developer' || path === '/app/tokens') {
+    return route('/settings/developer');
+  }
+  if (path === '/app/settings/trash') return route('/settings/trash');
+  // The plan, to read. Nothing in the app sells one.
+  if (path === '/app/billing') return route('/billing');
+  if (path === '/app/profile') return route('/profile');
+  if (path === '/app/refer') return route('/refer');
+  if (path === '/app/connect') return route('/connect');
+  if (path === '/app/switch-workspace') return route('/workspace-menu');
+  if (path === '/app/showcase') return route('/showcase');
+  if (path === '/app/showcase/new') return route('/showcase/new');
 
   // Any other web address has no screen in the app yet: open it on the web.
   if (web || path.startsWith('/app/')) {

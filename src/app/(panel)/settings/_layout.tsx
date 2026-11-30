@@ -2,8 +2,8 @@ import { Stack } from 'expo-router';
 
 import { useColors } from '@/core/ui/colors';
 
-/** This tab's own stack: its screens push here and stay when the tab is left. */
-export default function TabStack() {
+/** The Settings tab's stack: this workspace, then Trash and Developer. */
+export default function SettingsStack() {
   const colors = useColors();
   return (
     <Stack

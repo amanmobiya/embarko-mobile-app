@@ -1,6 +1,6 @@
 import type { AppAccessList, Incident, Project, Schedule } from '@/shared/types';
 
-import { accessSummary, openModeOf, whoCanOpen } from './access';
+import { accessSummary, grantsKeepingOthers, openModeOf, whoCanOpen } from './access';
 import { staysInApp } from './navigation';
 import { problemFromRow, promptProblem, withIncidents, withSchedules } from './problem';
 
@@ -147,5 +147,45 @@ describe('what people type', () => {
     expect(SECRET_NAME.test('FOO-BAR')).toBe(false);
     expect(suggestSecretName('FOO-BAR')).toBe('FOO_BAR');
     expect(suggestSecretName('9LIVES')).toBe('_9LIVES');
+  });
+});
+
+describe('limiting someone on every app to chosen apps', () => {
+  const apps = [
+    { id: 'a', createdBy: 'x' },
+    { id: 'b', createdBy: 'u1' },
+    { id: 'c', createdBy: 'x' },
+  ];
+
+  it('changes this app and keeps every other app as it was', () => {
+    expect(grantsKeepingOthers(apps, 'u1', 'a', 'use', 'full')).toEqual([
+      { projectId: 'a', level: 'full' },
+      { projectId: 'c', level: 'use' },
+    ]);
+  });
+
+  it('leaves this app out when removing them from it', () => {
+    expect(grantsKeepingOthers(apps, 'u1', 'a', 'edit', null)).toEqual([
+      { projectId: 'c', level: 'edit' },
+    ]);
+  });
+});
+
+describe('where a preview stands', () => {
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { previewState } = require('./previewState');
+  const row = (over: object) => ({ status: 'live', shippedAt: null, review: null, ...over });
+
+  it('says what the person needs to know, in a few words', () => {
+    expect(previewState(row({ status: 'deploying' })).text).toBe('being updated');
+    expect(previewState(row({ status: 'failed' }))).toEqual({
+      text: 'its first version didn’t work',
+      attention: true,
+    });
+    expect(previewState(row({ review: { status: 'ready' } }))).toEqual({
+      text: 'waiting for a look',
+      attention: true,
+    });
+    expect(previewState(row({})).text).toBe('ready to look at');
   });
 });

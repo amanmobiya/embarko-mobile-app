@@ -137,7 +137,10 @@ const UpdateLine = memo(function UpdateLine({
 /** A failed update's own Fix with your AI: a quiet text button on its line. */
 function FixBuild({ appName, error }: { appName: string; error: string | null }) {
   const colors = useColors();
-  const prompt = useCopyPrompt({ build: () => consoleFixBuildPrompt({ appName, error }) });
+  const prompt = useCopyPrompt({
+    event: { name: 'fix_with_ai_clicked', props: { kind: 'build' } },
+    build: () => consoleFixBuildPrompt({ appName, error }),
+  });
   const copied = prompt.phase === 'copied';
   const Icon = copied ? Check : WandSparkles;
   return (

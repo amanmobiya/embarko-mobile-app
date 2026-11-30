@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import { useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { toast } from 'sonner-native';
 
 import { membersApi, projectsApi } from '@/core/api/endpoints';
@@ -11,12 +11,14 @@ import { invalidate } from '@/core/query/invalidate';
 import { keys } from '@/core/query/keys';
 import { queryClient } from '@/core/query/queryClient';
 import { Avatar } from '@/core/ui/Avatar';
+import { Button } from '@/core/ui/Button';
 import { useColors } from '@/core/ui/colors';
 import { confirm } from '@/core/ui/confirm';
 import { Building2, Check, ChevronDown, Globe, Plus } from '@/core/ui/icons';
+import { useProjects } from '@/features/home/useProjects';
 import type { AccessLevel, AppAccessList, Project } from '@/shared/types';
 
-import { openModeOf, type OpenMode } from './access';
+import { grantsKeepingOthers, openModeOf, type OpenMode } from './access';
 import { useAppAccessList, useAppCan } from './hooks';
 import { APP } from './strings';
 
@@ -50,6 +52,8 @@ function fromWhere(p: Person): string | null {
   return null;
 }
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
 /**
  * The app's Members tab: who can open it (after the web panel's AppMembers and
  * AppOpenChoice). It asks one question, "Who can open it?", then lists the
@@ -60,10 +64,10 @@ function fromWhere(p: Person): string | null {
  * and adding someone gives Can edit. Only members I pick: the list is who can
  * open it and adding someone gives Can use.
  *
- * On the phone, a member added to this app alone can be changed or removed
- * here. Someone whose access covers every app (their role, or "every app") is
- * changed on the workspace's Members screen, because that changes all their
- * apps at once.
+ * A member added to this app alone changes with one call. Someone who has
+ * every app at one level is asked: this app only (their other apps keep what
+ * they have), or every app. An Owner or Admin always has every app; their
+ * role is changed on the workspace's Members screen.
  */
 export function MembersTab({ project: p }: { project: Project }) {
   const colors = useColors();
@@ -79,6 +83,8 @@ export function MembersTab({ project: p }: { project: Project }) {
   const [error, setError] = useState<string | null>(null);
   const [openFor, setOpenFor] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
+  const [email, setEmail] = useState('');
+  const projects = useProjects().data;
 
   const mode = openModeOf(p, list, picking);
   const forAll = mode === 'link' || mode === 'everyone';
@@ -212,6 +218,121 @@ export function MembersTab({ project: p }: { project: Project }) {
     onSettled: reload,
   });
 
+  /** Someone on every app, changed on this app only: they become a Member on chosen apps. */
+  const onThisApp = useMutation({
+    mutationFn: async (v: { person: Person; next: AccessLevel | null }) => {
+      if (!companyId) return;
+      // Every app has to be known, or their other apps would be lost.
+      if (!projects?.some((x) => x.id === p.id)) {
+        throw new Error('Couldn’t see the other apps, so nothing was changed.');
+      }
+      const grants = grantsKeepingOthers(projects, v.person.userId, p.id, v.person.level, v.next);
+      await membersApi.update(companyId, v.person.userId, { role: 'member', access: 'chosen' });
+      try {
+        await membersApi.setApps(companyId, v.person.userId, grants);
+      } catch (e) {
+        // Put their access to every app back, as it was.
+        await membersApi
+          .update(companyId, v.person.userId, { role: 'member', access: v.person.level })
+          .catch(() => {
+            throw e;
+          });
+        throw new Error('Couldn’t save the other apps, so their access to every app was put back.');
+      }
+    },
+    onMutate: () => setError(null),
+    onSuccess: (_, v) => {
+      toast.success(
+        v.next
+          ? `${nameOf(v.person)} · ${LEVEL_LABELS[v.next]} on ${p.name}`
+          : `${nameOf(v.person)} can no longer open ${p.name}`,
+      );
+      setOpenFor(null);
+    },
+    onError: (e) => setError(errorMessage(e)),
+    onSettled: () => {
+      if (companyId) void invalidate.members(companyId);
+      return reload();
+    },
+  });
+
+  /** Someone on every app, changed on every app. */
+  const onEveryApp = useMutation({
+    mutationFn: (v: { person: Person; next: AccessLevel }) =>
+      membersApi.update(companyId as string, v.person.userId, { role: 'member', access: v.next }),
+    onMutate: () => setError(null),
+    onSuccess: (_, v) => {
+      toast.success(`${nameOf(v.person)} · ${LEVEL_LABELS[v.next]} on every app`);
+      setOpenFor(null);
+    },
+    onError: (e) => setError(errorMessage(e)),
+    onSettled: () => {
+      if (companyId) void invalidate.members(companyId);
+      return reload();
+    },
+  });
+
+  /** A new level, or null to remove. Asks this app or every app for someone on every app. */
+  function change(person: Person, next: AccessLevel | null) {
+    if (next === person.level) return;
+    if (person.source === 'app') {
+      if (next) {
+        setOne.mutate({
+          userId: person.userId,
+          level: next,
+          done: `${nameOf(person)} · ${LEVEL_LABELS[next]} on ${p.name}`,
+        });
+      } else {
+        askRemove(person);
+      }
+      return;
+    }
+    const name = nameOf(person);
+    Alert.alert(
+      next ? `${LEVEL_LABELS[next]} for ${name}?` : `Remove ${name} from ${p.name}?`,
+      next
+        ? `On this app only, ${name} keeps what they already have on the other apps. New apps won’t include them until you share those.`
+        : `${name} keeps what they already have on the other apps.`,
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: next ? `${LEVEL_LABELS[next]} on this app` : 'Remove from this app',
+          style: next ? 'default' : 'destructive',
+          onPress: () => onThisApp.mutate({ person, next }),
+        },
+        ...(next
+          ? [
+              {
+                text: `${LEVEL_LABELS[next]} on every app`,
+                onPress: () => onEveryApp.mutate({ person, next }),
+              },
+            ]
+          : []),
+      ],
+    );
+  }
+
+  const invite = useMutation({
+    mutationFn: (address: string) =>
+      membersApi.invite(companyId as string, {
+        email: address,
+        role: 'member',
+        access: 'chosen',
+        grants: [{ projectId: p.id, level: addLevel }],
+      }),
+    onMutate: () => setError(null),
+    onSuccess: (_, address) => {
+      toast.success(`Invite sent to ${address}`);
+      setEmail('');
+      if (companyId) void invalidate.members(companyId);
+      // Someone who already has an Embarko account is added at once, but the
+      // first read can come back before their access to this app is saved.
+      setTimeout(() => void reload(), 1500);
+    },
+    onError: (e) => setError(errorMessage(e)),
+    onSettled: reload,
+  });
+
   function askRemove(person: Person) {
     confirm({
       title: `Remove ${nameOf(person)} from ${p.name}?`,
@@ -228,6 +349,11 @@ export function MembersTab({ project: p }: { project: Project }) {
   }
 
   const busy = choose.isPending;
+  const changing = setOne.isPending || onThisApp.isPending || onEveryApp.isPending;
+  const typed = email.trim().toLowerCase();
+  const known =
+    !!list && [...list.people, ...list.canAdd].some((x) => (x.email ?? '').toLowerCase() === typed);
+  const inviteable = EMAIL_RE.test(typed) && !known;
   const isPrivate = p.isLocked;
 
   return (
@@ -298,7 +424,10 @@ export function MembersTab({ project: p }: { project: Project }) {
 
           <View className="border border-border bg-card">
             {listed.map((person, i) => {
-              const editable = canManage && !person.isYou && person.source === 'app';
+              const editable =
+                canManage &&
+                !person.isYou &&
+                (person.source === 'app' || person.source === 'workspace');
               const open = openFor === person.userId;
               const where = fromWhere(person);
               return (
@@ -341,21 +470,14 @@ export function MembersTab({ project: p }: { project: Project }) {
                           small
                           on={person.level === level}
                           label={LEVEL_LABELS[level]}
-                          disabled={setOne.isPending}
-                          onPress={() =>
-                            person.level !== level &&
-                            setOne.mutate({
-                              userId: person.userId,
-                              level,
-                              done: `${nameOf(person)} · ${LEVEL_LABELS[level]} on ${p.name}`,
-                            })
-                          }
+                          disabled={changing}
+                          onPress={() => change(person, level)}
                         />
                       ))}
                       <Pressable
                         accessibilityRole="button"
-                        disabled={setOne.isPending}
-                        onPress={() => askRemove(person)}
+                        disabled={changing}
+                        onPress={() => change(person, null)}
                         className="min-h-[44px] justify-center active:opacity-70"
                       >
                         <Text className="text-base text-destructive">Remove from this app</Text>
@@ -390,7 +512,7 @@ export function MembersTab({ project: p }: { project: Project }) {
                       key={person.userId}
                       accessibilityRole="button"
                       accessibilityLabel={`Add ${nameOf(person)}, ${LEVEL_LABELS[addLevel]}`}
-                      disabled={setOne.isPending}
+                      disabled={changing}
                       onPress={() =>
                         setOne.mutate({
                           userId: person.userId,
@@ -419,6 +541,48 @@ export function MembersTab({ project: p }: { project: Project }) {
                 </View>
               ) : null}
             </>
+          ) : null}
+
+          {canManage ? (
+            <View className="gap-2">
+              <Text className="mt-2 text-sm font-semibold uppercase text-faint">
+                Invite by email
+              </Text>
+              <View className="flex-row gap-2">
+                <TextInput
+                  value={email}
+                  onChangeText={setEmail}
+                  placeholder="name@company.com"
+                  placeholderTextColor={colors.mutedForeground}
+                  accessibilityLabel="Email to invite"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  keyboardType="email-address"
+                  returnKeyType="send"
+                  onSubmitEditing={() => inviteable && invite.mutate(typed)}
+                  className="min-h-[44px] flex-1 border border-input bg-card px-3 text-base text-foreground"
+                />
+                <Button
+                  busy={invite.isPending}
+                  disabled={!inviteable}
+                  onPress={() => invite.mutate(typed)}
+                >
+                  {invite.isPending ? 'Inviting…' : 'Invite'}
+                </Button>
+              </View>
+              <Text className="text-sm text-muted-foreground">
+                {known
+                  ? 'They’re already in this workspace: add them from the list above.'
+                  : `They join ${workspace} as a Member and get ${LEVEL_LABELS[addLevel]} on ${p.name}.`}
+              </Text>
+            </View>
+          ) : settled ? (
+            <Text className="text-sm text-muted-foreground">An Owner or Admin adds members.</Text>
+          ) : null}
+          {list && !list.complete ? (
+            <Text className="text-sm text-muted-foreground">
+              Some members may be missing from this list.
+            </Text>
           ) : null}
         </>
       )}
