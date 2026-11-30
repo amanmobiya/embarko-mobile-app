@@ -93,9 +93,8 @@ function itemsFor(project: Project): Item[] {
     {
       seg: 'settings',
       page: 'settings',
-      // The web's row is "Name, alerts and removal". Alerts are not in the app yet.
-      name: 'Name and removal',
-      line: 'Rename it, move it to another workspace, or remove it.',
+      name: 'Name, alerts and removal',
+      line: 'Rename it, choose who hears when it breaks, move or remove it.',
       ask: 'Give my app a shorter address.',
       topic: 'rename',
       icon: Settings2,
@@ -145,6 +144,7 @@ function DetailRow({
 }) {
   const colors = useColors();
   const prompt = useCopyPrompt({
+    event: { name: 'app_prompt_copied', props: { item: item.seg } },
     build: () => consoleAppTaskPrompt({ appName, ask: item.ask, topic: item.topic }),
   });
   const copied = prompt.phase === 'copied';

@@ -24,6 +24,9 @@ export const keys = {
   billing: (companyId: string) => [...ws(companyId), 'billing'] as const,
   integrations: (companyId: string) => [...ws(companyId), 'integrations'] as const,
   showcasePages: (companyId: string) => [...ws(companyId), 'showcase-pages'] as const,
+  showcaseMine: (companyId: string) => [...ws(companyId), 'showcase-mine'] as const,
+  showcasePage: (companyId: string, collectionId: string) =>
+    [...ws(companyId), 'showcase-page', collectionId] as const,
 
   /** One app and everything under it. */
   project: app,

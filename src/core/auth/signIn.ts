@@ -1,6 +1,7 @@
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 
+import { capture } from '@/core/analytics/posthog';
 import { env } from '@/core/config/env';
 
 import { parseSignInReturn, signInErrorMessage } from './returnUrl';
@@ -26,6 +27,7 @@ export async function startSignIn(): Promise<void> {
     return;
   }
   setAuthError(null);
+  capture('auth_started');
 
   const returnTo = Linking.createURL('auth');
   const joiner = env.signInUrl.includes('?') ? '&' : '?';
@@ -51,6 +53,7 @@ export async function finishSignIn(returnedUrl: string): Promise<void> {
     handledToken = back.token;
     await signInWithToken(back.token);
   } else if (back.kind === 'error') {
+    capture('auth_failed', { code: back.code });
     setAuthError(signInErrorMessage(back.code));
   }
 }

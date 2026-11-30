@@ -2,12 +2,23 @@ import { Stack } from 'expo-router';
 
 import { useColors } from '@/core/ui/colors';
 
-/** This tab's own stack: its screens push here and stay when the tab is left. */
-export default function TabStack() {
+/** The Capabilities tab's stack: the list, then one capability as a sheet. */
+export default function CapabilitiesStack() {
   const colors = useColors();
   return (
     <Stack
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
-    />
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen
+        name="[id]"
+        options={{
+          presentation: 'formSheet',
+          sheetAllowedDetents: [0.6, 0.95],
+          sheetGrabberVisible: true,
+          contentStyle: { backgroundColor: colors.card },
+        }}
+      />
+    </Stack>
   );
 }

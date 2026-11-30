@@ -1,26 +1,38 @@
 import * as Clipboard from 'expo-clipboard';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { toast } from 'sonner-native';
 
-import { projectsApi } from '@/core/api/endpoints';
+import { capture } from '@/core/analytics/posthog';
+import { previewsApi, projectsApi } from '@/core/api/endpoints';
 import { errorMessage } from '@/core/api/errors';
+import { useSession } from '@/core/auth/session';
 import { Button } from '@/core/ui/Button';
 import { useColors } from '@/core/ui/colors';
-import { ChevronLeft, RotateCw } from '@/core/ui/icons';
+import { Notice } from '@/core/ui/Notice';
+import { ChevronDown, ChevronLeft, RotateCw } from '@/core/ui/icons';
 import { AppCover } from '@/features/app-detail/AppCover';
 import { AppHeader } from '@/features/app-detail/AppHeader';
 import { AppTabs, type AppTab } from '@/features/app-detail/AppTabs';
 import { ActivityTab } from '@/features/app-detail/ActivityTab';
 import { DetailsNotYours, DetailsTab } from '@/features/app-detail/DetailsTab';
 import { MembersTab } from '@/features/app-detail/MembersTab';
-import { useAppCan, useProject } from '@/features/app-detail/hooks';
+import { useProject } from '@/features/app-detail/hooks';
 import { LiveApp } from '@/features/app-detail/LiveApp';
+import { PreviewNote, previewCoverLine } from '@/features/app-detail/PreviewNote';
+import {
+  forgetPreviews,
+  usePreviewPick,
+  usePreviews,
+  useShownPreview,
+} from '@/features/app-detail/previews';
+import { useAppRights } from '@/features/app-detail/useAppRights';
 import { APP } from '@/features/app-detail/strings';
 import { appHost, appUrl } from '@/shared/site';
+import { deployLimitLine } from '@/features/home/limits';
 import { showsLive } from '@/shared/status';
 import type { Project } from '@/shared/types';
 
@@ -53,11 +65,20 @@ export default function AppScreen() {
 function OpenApp({ project: p, onBack }: { project: Project; onBack: () => void }) {
   const router = useRouter();
   const colors = useColors();
-  const can = useAppCan(p.id);
-  const mayDeploy = !p.trashedAt && can('app.deploy');
+  const companyId = useSession((s) => s.activeCompanyId);
+  // A preview picked in the switcher takes the App tab: its own address,
+  // under a note that it is not the live app.
+  const previews = usePreviews(p);
+  const shown = useShownPreview(p);
+  const pick = usePreviewPick((s) => s.pick);
+  const rights = useAppRights(p, shown);
+  const mayDeploy = rights.canDeploy;
   // Details is the hosting: for whoever looks after the app.
-  const looksAfter = can('app.logs');
+  const looksAfter = rights.looksAfter;
   const [tab, setTab] = useState<AppTab>('app');
+  const previewUp = !!shown && (shown.status === 'live' || shown.status === 'shipped');
+  const address = shown ? shown.url : appUrl(p.slug);
+  const host = shown ? shown.url.replace(/^https?:\/\//, '').replace(/\/.*$/, '') : appHost(p.slug);
 
   // The live app failed to load here: the cover says so, with Open app in the header.
   const [failed, setFailed] = useState(false);
@@ -90,16 +111,20 @@ function OpenApp({ project: p, onBack }: { project: Project; onBack: () => void 
     setTab(next);
   }
 
-  const live = showsLive(p) && !failed;
+  const live = (shown ? previewUp : showsLive(p)) && !failed;
+  const appDeployLimit = deployLimitLine(p.deployLimit, p.name, 'app');
 
   function openApp() {
     // Counted by the API, so the team can see whether apps get used.
-    projectsApi.opened(p.companyId, p.id);
-    void WebBrowser.openBrowserAsync(appUrl(p.slug)).catch(() => {});
+    if (!shown) {
+      projectsApi.opened(p.companyId, p.id);
+      capture('app_opened', { app_id: p.id, where: 'app_page' });
+    }
+    void WebBrowser.openBrowserAsync(address).catch(() => {});
   }
 
   function copyAddress() {
-    Clipboard.setStringAsync(appUrl(p.slug)).then(
+    Clipboard.setStringAsync(address).then(
       () => toast.success(APP.addressCopied),
       () => toast.error(APP.addressNotCopied),
     );
@@ -110,33 +135,112 @@ function OpenApp({ project: p, onBack }: { project: Project; onBack: () => void 
     setReloads((n) => n + 1);
   }
 
-  const sheet = (name: 'menu' | 'deploy', why?: 'update' | 'online') =>
+  const sheet = (
+    name: 'menu' | 'deploy' | 'previews' | 'put-live' | 'ask-review',
+    extra: Record<string, string> = {},
+  ) =>
     router.push({
       pathname: `/project/[projectId]/${name}`,
-      params: why ? { projectId: p.id, why } : { projectId: p.id },
+      params: { projectId: p.id, ...extra },
     });
+
+  const sayNotYet = () =>
+    shown && companyId
+      ? previewsApi.notYet(companyId, p.id, shown.id).then(
+          () => {
+            toast.success(`Said not yet to ${shown.name}`);
+            forgetPreviews(companyId, p.id);
+          },
+          (e) => toast.error(errorMessage(e)),
+        )
+      : undefined;
+
+  // The switcher is there when there is something to pick, or to start.
+  const hasSwitcher = (previews?.length ?? 0) > 0 || rights.canPreview;
+  // When the picked preview is gone (deleted, or put live elsewhere), show live.
+  const pickedId = usePreviewPick((s) => s.picked[p.id]);
+  useEffect(() => {
+    if (pickedId && previews && !previews.some((r) => r.id === pickedId)) pick(p.id, null);
+  }, [pickedId, previews, pick, p.id]);
 
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-background">
-      <AppHeader project={p} onBack={onBack} onOpen={openApp} onMore={() => sheet('menu')} />
+      <AppHeader
+        project={p}
+        preview={shown ? { name: shown.name, strong: !(mayDeploy || rights.canAsk) } : null}
+        onBack={onBack}
+        onOpen={openApp}
+        onMore={() => sheet('menu', shown ? { previewId: shown.id } : {})}
+      />
       <AppTabs tab={tab} onChange={changeTab} showDetails={looksAfter} />
+      {/* Out of deploys for today: said under the header, on every tab. */}
+      {appDeployLimit ? (
+        <View className="border-b border-border px-4 py-2">
+          <Notice {...appDeployLimit} />
+        </View>
+      ) : null}
 
       {/* The App tab stays mounted under the others, so coming back to it
           does not start the app again. */}
       <View className="flex-1" style={tab === 'app' ? undefined : { display: 'none' }}>
+        {/* Live, or one of the app's previews: one tap to switch. */}
+        {hasSwitcher ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={
+              shown ? `Preview: ${shown.name}. Switch` : 'Live. Switch to a preview'
+            }
+            onPress={() => sheet('previews')}
+            className="h-10 flex-row items-center gap-2 border-b border-border px-4 active:bg-muted"
+          >
+            <Text className="flex-1 text-sm font-medium text-foreground" numberOfLines={1}>
+              {shown
+                ? `Preview: ${shown.name}`
+                : (previews?.length ?? 0) > 0
+                  ? `Live · ${previews!.length} ${previews!.length === 1 ? 'preview' : 'previews'}`
+                  : 'Live'}
+            </Text>
+            <ChevronDown size={16} color={colors.mutedForeground} />
+          </Pressable>
+        ) : null}
+        {shown ? <PreviewNote row={shown} /> : null}
+        {shown && (mayDeploy || rights.canAsk) && shown.status === 'live' ? (
+          <View className="flex-row items-center gap-2 border-b border-border px-4 py-2">
+            {mayDeploy ? (
+              <Button className="flex-1" onPress={() => sheet('put-live', { previewId: shown.id })}>
+                Put it live
+              </Button>
+            ) : shown.review?.status === 'ready' ? (
+              <Text className="flex-1 text-sm text-muted-foreground">Review asked</Text>
+            ) : (
+              <Button
+                className="flex-1"
+                onPress={() => sheet('ask-review', { previewId: shown.id })}
+              >
+                Ask for a review
+              </Button>
+            )}
+            {mayDeploy && shown.review?.status === 'ready' ? (
+              <Button variant="outline" onPress={() => void sayNotYet()}>
+                Not yet
+              </Button>
+            ) : null}
+          </View>
+        ) : null}
+
         {/* Which address this is. Tap it to copy; ↻ reloads a live app. */}
         <View className="h-9 flex-row items-center border-b border-border bg-elevated pl-4 pr-1">
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`${appHost(p.slug)}, ${APP.copyAddress}`}
+            accessibilityLabel={`${host}, ${APP.copyAddress}`}
             onPress={copyAddress}
             className="h-9 flex-1 justify-center active:opacity-70"
           >
             <Text className="font-mono text-xs text-muted-foreground" numberOfLines={1}>
-              {appHost(p.slug)}
+              {host}
             </Text>
           </Pressable>
-          {showsLive(p) ? (
+          {(shown ? previewUp : showsLive(p)) ? (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={APP.reload(p.name)}
@@ -148,14 +252,32 @@ function OpenApp({ project: p, onBack }: { project: Project; onBack: () => void 
           ) : null}
         </View>
         <View className="flex-1">
-          <AppCover
-            project={p}
-            failed={failed}
-            mayDeploy={mayDeploy}
-            onDeploy={() => sheet('deploy', 'online')}
-          />
+          {shown ? (
+            <View className="flex-1 items-center justify-center gap-4 bg-background p-8">
+              <Text
+                className="text-center text-4xl font-extrabold text-foreground"
+                numberOfLines={3}
+              >
+                {shown.name}
+              </Text>
+              <Text className="text-center text-base text-muted-foreground">
+                {previewCoverLine(shown, failed)}
+              </Text>
+            </View>
+          ) : (
+            <AppCover
+              project={p}
+              failed={failed}
+              mayDeploy={mayDeploy}
+              onDeploy={() => sheet('deploy', { why: 'online' })}
+            />
+          )}
           {live && !dropped ? (
-            <LiveApp key={reloads} slug={p.slug} onFailed={() => setFailed(true)} />
+            <LiveApp
+              key={`${shown?.id ?? 'live'}-${reloads}`}
+              url={address}
+              onFailed={() => setFailed(true)}
+            />
           ) : null}
         </View>
       </View>

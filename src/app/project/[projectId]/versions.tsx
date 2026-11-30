@@ -1,7 +1,8 @@
 import { FlashList } from '@shopify/flash-list';
 import { useMutation } from '@tanstack/react-query';
 import { useLocalSearchParams } from 'expo-router';
-import { RefreshControl, Text, View } from 'react-native';
+import * as WebBrowser from 'expo-web-browser';
+import { Pressable, RefreshControl, Text, View } from 'react-native';
 
 import { deploymentsApi } from '@/core/api/endpoints';
 import { errorMessage } from '@/core/api/errors';
@@ -31,8 +32,10 @@ function madeBy(d: Deployment): string {
  * back (after the web panel's Versions page). Putting a version back takes
  * seconds and never rebuilds; it lands as a new version at the top.
  *
+ * Downloading the code opens a 10-minute link in the browser.
+ *
  * Left out, because the web does them through its own server: the app's
- * messages (logs), stopping a deploy in progress, and downloading the code.
+ * messages (logs) and stopping a deploy in progress.
  */
 export default function VersionsPage() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
@@ -42,6 +45,16 @@ export default function VersionsPage() {
   const can = useAppCan(projectId);
   const mayDeploy = !project?.trashedAt && can('app.deploy');
   const { data: versions, isError, error, refetch, isRefetching } = useDeployments(projectId);
+
+  // The app's code: Can contribute or more, unless the owner turned it off for
+  // contributors. Can edit always may.
+  const mayDownload = can('app.edit') && (project?.sourceDownloadEnabled !== false || mayDeploy);
+  const download = useMutation({
+    // A 10-minute link, made on the tap and opened at once.
+    mutationFn: (deploymentId?: string) =>
+      deploymentsApi.source(companyId as string, projectId, deploymentId),
+    onSuccess: (src) => void WebBrowser.openBrowserAsync(src.url).catch(() => {}),
+  });
 
   const putBack = useMutation({
     mutationFn: (deploymentId: string) =>
@@ -73,6 +86,20 @@ export default function VersionsPage() {
           ? `You can put any of the last ${REDEPLOYABLE} versions back.`
           : 'Every version of this app, newest first.'}
       </Text>
+      {mayDownload && versions?.some((d) => d.hasSource) ? (
+        <Button
+          variant="outline"
+          className="mx-5 mb-2 self-start"
+          busy={download.isPending && download.variables === undefined}
+          disabled={download.isPending}
+          onPress={() => download.mutate(undefined)}
+        >
+          {download.isPending && download.variables === undefined
+            ? 'Getting the code…'
+            : 'Download code'}
+        </Button>
+      ) : null}
+      {download.isError ? <ErrorLine>{errorMessage(download.error)}</ErrorLine> : null}
       {putBack.isError ? <ErrorLine>{errorMessage(putBack.error)}</ErrorLine> : null}
       {isError && versions ? <ErrorLine>{errorMessage(error)}</ErrorLine> : null}
     </View>
@@ -95,7 +122,7 @@ export default function VersionsPage() {
       <FlashList<Deployment>
         data={versions ?? []}
         keyExtractor={(d) => d.id}
-        extraData={putBack.variables}
+        extraData={[putBack.variables, download.variables, download.isPending]}
         renderItem={({ item: d }) => {
           const status =
             d.status === 'in_progress'
@@ -120,6 +147,20 @@ export default function VersionsPage() {
               <Text className="text-sm text-muted-foreground" numberOfLines={1}>
                 {[madeBy(d), d.appVersion].filter(Boolean).join(' · ')}
               </Text>
+              {mayDownload && d.hasSource && !d.isCurrent ? (
+                <Pressable
+                  accessibilityRole="button"
+                  disabled={download.isPending}
+                  onPress={() => download.mutate(d.id)}
+                  className="min-h-[36px] justify-center self-start active:opacity-70"
+                >
+                  <Text className="text-sm font-medium text-foreground">
+                    {download.isPending && download.variables === d.id
+                      ? 'Getting the code…'
+                      : `Download the code of ${d.version}`}
+                  </Text>
+                </Pressable>
+              ) : null}
               {mayDeploy && redeployable.has(d.id) ? (
                 <Button
                   variant="outline"

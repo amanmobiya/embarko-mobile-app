@@ -93,6 +93,15 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       'expo-screen-orientation',
+      [
+        'expo-image-picker',
+        {
+          photosPermission: 'Embarko uses a photo you choose as your profile picture.',
+          // The app never takes a photo or records sound.
+          cameraPermission: false,
+          microphonePermission: false,
+        },
+      ],
     ],
     experiments: {
       typedRoutes: true,

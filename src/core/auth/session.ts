@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 
+import { group, identify, resetAnalytics } from '@/core/analytics/posthog';
 import { configureApi } from '@/core/api/client';
 import { isRefused } from '@/core/api/errors';
 import * as local from '@/core/storage/mmkv';
@@ -53,6 +54,7 @@ let token: string | null = null;
 let checkingSession = false;
 
 function forgetEverything(): void {
+  resetAnalytics();
   token = null;
   void deleteToken();
   local.clearAll();
@@ -90,6 +92,7 @@ export const useSession = create<SessionState>((set, get) => ({
     try {
       const me = await fetchMe();
       local.writeJson(ME_KEY, me);
+      identify(me.id);
       set({
         status: 'authed',
         me,
@@ -126,6 +129,7 @@ export const useSession = create<SessionState>((set, get) => ({
       writeToken(fresh);
       token = fresh;
       local.writeJson(ME_KEY, me);
+      identify(me.id);
       set({
         status: 'authed',
         me,
@@ -149,6 +153,7 @@ export const useSession = create<SessionState>((set, get) => ({
     if (companyId === get().activeCompanyId) return;
     set({ activeCompanyId: companyId });
     local.writeString(WORKSPACE_KEY, companyId);
+    group(companyId);
     // Best effort: the screen has already switched.
     switchWorkspace(companyId).catch(() => {});
   },

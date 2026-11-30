@@ -9,12 +9,15 @@ import { useActiveWorkspace } from '@/core/auth/session';
 import { usePermissions } from '@/core/auth/usePermissions';
 import { Button } from '@/core/ui/Button';
 import { useColors } from '@/core/ui/colors';
+import { Notice } from '@/core/ui/Notice';
 import { ChevronDown, Search } from '@/core/ui/icons';
 import { AppRow } from '@/features/home/AppRow';
 import { useDeployWatch } from '@/features/home/deployWatch';
 import { FirstApp, NoAppsShared } from '@/features/home/HomeEmpty';
 import { HOME } from '@/features/home/strings';
+import { appLimitLine, deployLimitLine } from '@/features/home/limits';
 import { useProjects } from '@/features/home/useProjects';
+import { useWorkspaceLimits } from '@/features/home/useWorkspaceLimits';
 import { stateOf } from '@/shared/status';
 import type { Project } from '@/shared/types';
 
@@ -38,6 +41,14 @@ export default function HomeScreen() {
   const { can, settled, role } = usePermissions();
   const { data: projects, isError, error, refetch, isRefetching } = useProjects();
   const [query, setQuery] = useState('');
+  // Said only once a limit is reached, and only to someone who adds apps.
+  const limits = useWorkspaceLimits();
+  const deployLimit = deployLimitLine(
+    limits?.deployLimit,
+    workspace?.companyName || 'This workspace',
+    'workspace',
+  );
+  const appLimit = appLimitLine(limits?.appLimit);
   const [pulling, setPulling] = useState(false);
 
   // The web's rules: until the answer is known, apps show and adding waits.
@@ -112,6 +123,17 @@ export default function HomeScreen() {
         </Pressable>
       ) : null}
 
+      {canAdd && deployLimit ? (
+        <View className="mx-5">
+          <Notice {...deployLimit} />
+        </View>
+      ) : null}
+      {canAdd && appLimit ? (
+        <View className="mx-5">
+          <Notice {...appLimit} />
+        </View>
+      ) : null}
+
       {showList && canAdd ? (
         <Button className="mx-5" onPress={() => router.push('/put-online')}>
           {HOME.putOnline}
@@ -139,7 +161,7 @@ export default function HomeScreen() {
   );
 
   const body = !canView ? (
-    <NoAppsShared billing={role === 'billing'} />
+    <NoAppsShared billing={role === 'billing'} onBilling={() => router.push('/billing')} />
   ) : !projects ? (
     isError ? (
       <View className="gap-3 px-5 pt-2">

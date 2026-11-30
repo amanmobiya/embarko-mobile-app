@@ -34,6 +34,10 @@ export const queryClient = new QueryClient({
     mutations: {
       // A change is never repeated by itself: the first try may have landed.
       retry: false,
+      // And never held back to send later. Offline, it fails at once with
+      // "Can't reach Embarko right now", so nothing changes behind the
+      // member's back when the network returns.
+      networkMode: 'always',
     },
   },
 });

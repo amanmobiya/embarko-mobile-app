@@ -25,12 +25,14 @@ const MARK = { public: Globe, workspace: Building2, people: Users } as const;
  */
 type Props = {
   project: Project;
+  /** A preview is showing on the App tab: the button opens it, not live. */
+  preview?: { name: string; strong: boolean } | null;
   onBack: () => void;
   onOpen: () => void;
   onMore: () => void;
 };
 
-export function AppHeader({ project: p, onBack, onOpen, onMore }: Props) {
+export function AppHeader({ project: p, preview, onBack, onOpen, onMore }: Props) {
   const colors = useColors();
   const workspace = useActiveWorkspace()?.companyName || 'your workspace';
   const access = useAppAccessList(p);
@@ -38,7 +40,7 @@ export function AppHeader({ project: p, onBack, onOpen, onMore }: Props) {
   const Mark = MARK[who.mark];
   const state = stateOf(p);
   const working = isDeploying(p);
-  const open = openStyle(p);
+  const open = preview ? (preview.strong ? 'primary' : 'outline') : openStyle(p);
   const firstName = p.createdByName?.split(' ')[0];
 
   return (
@@ -78,7 +80,7 @@ export function AppHeader({ project: p, onBack, onOpen, onMore }: Props) {
                 open === 'primary' ? 'text-primary-foreground' : 'text-foreground'
               }`}
             >
-              {APP.openApp}
+              {preview ? 'Open preview' : APP.openApp}
             </Text>
             <ExternalLink
               size={14}

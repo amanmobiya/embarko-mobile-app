@@ -20,6 +20,7 @@ import { APP } from './strings';
 export function FixWithAi({ project, mayFix }: { project: Project; mayFix: boolean }) {
   const problem = useAppProblem(project, true);
   const prompt = useCopyPrompt({
+    event: { name: 'fix_with_ai_clicked', props: { kind: problem.kind, where: 'app' } },
     build: () =>
       consoleFixAppPrompt({
         appName: project.slug,

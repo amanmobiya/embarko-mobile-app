@@ -10,3 +10,7 @@ src/shared/types.ts
 src/shared/site.ts
 src/shared/format.ts
 src/shared/deployPrompt.ts
+src/shared/capabilities.ts
+src/shared/tokenName.ts
+src/shared/showcasePrompt.ts
+src/shared/showcaseAddress.ts

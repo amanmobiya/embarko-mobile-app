@@ -26,10 +26,28 @@ describe('resolveLink', () => {
     expect(resolveLink('/app/settings')).toEqual(route('/settings'));
   });
 
+  it('opens Embarko keys from either address the web uses', () => {
+    expect(resolveLink('https://embarko.ai/app/settings/developer')).toEqual(
+      route('/settings/developer'),
+    );
+    expect(resolveLink('https://embarko.ai/app/tokens')).toEqual(route('/settings/developer'));
+  });
+
+  it('opens the read-only Billing screen', () => {
+    expect(resolveLink('https://embarko.ai/app/billing')).toEqual(route('/billing'));
+  });
+
+  it('opens Connect your AI and Switch workspace', () => {
+    expect(resolveLink('https://embarko.ai/app/connect')).toEqual(route('/connect'));
+    expect(resolveLink('https://embarko.ai/app/switch-workspace')).toEqual(
+      route('/workspace-menu'),
+    );
+  });
+
   it('sends a web address with no screen in the app to the browser', () => {
-    expect(resolveLink('https://embarko.ai/app/billing')).toEqual({
+    expect(resolveLink('https://embarko.ai/app/something-new')).toEqual({
       kind: 'browser',
-      url: 'https://embarko.ai/app/billing',
+      url: 'https://embarko.ai/app/something-new',
     });
     expect(resolveLink('https://embarko.ai/join/abc?x=1')).toEqual({
       kind: 'browser',

@@ -1,5 +1,7 @@
 import { Text, View } from 'react-native';
 
+import { Button } from '@/core/ui/Button';
+
 import { PutOnline } from './PutOnline';
 import { HOME } from './strings';
 
@@ -22,7 +24,7 @@ export function FirstApp() {
  * The empty list for someone who can't add apps: nothing is wrong and there
  * is nothing to deploy, only who decides what shows up here.
  */
-export function NoAppsShared({ billing }: { billing: boolean }) {
+export function NoAppsShared({ billing, onBilling }: { billing: boolean; onBilling?: () => void }) {
   return (
     <View className="mx-5 mt-4 gap-2 bg-card px-5 py-8">
       <Text className="text-xl font-bold text-foreground">
@@ -31,6 +33,11 @@ export function NoAppsShared({ billing }: { billing: boolean }) {
       <Text className="text-base text-muted-foreground">
         {billing ? HOME.billingLine : HOME.noneSharedLine}
       </Text>
+      {billing && onBilling ? (
+        <Button className="mt-3 self-start" onPress={onBilling}>
+          Go to billing
+        </Button>
+      ) : null}
     </View>
   );
 }
