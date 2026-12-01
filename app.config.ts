@@ -61,6 +61,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     android: {
       package: v.id,
+      // Google Play needs this to go up by 1 for every upload.
+      versionCode: 1,
       adaptiveIcon: {
         backgroundColor: GROUND_LIGHT,
         foregroundImage: './assets/images/android-icon-foreground.png',
@@ -93,6 +95,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         },
       ],
       'expo-screen-orientation',
+      // Release signing from ~/.gradle/gradle.properties (plugins/withReleaseSigning.js).
+      './plugins/withReleaseSigning',
       [
         'expo-image-picker',
         {

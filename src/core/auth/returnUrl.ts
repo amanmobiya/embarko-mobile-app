@@ -1,7 +1,11 @@
 /**
- * Reads what the sign-in page sent back to the app, e.g.
- * embarko://auth?token=… . The token may be in the query or after a "#", and
- * under any of the names the web panel accepts (hostnsoft app/lib/session.tsx).
+ * Reads what the sign-in page sent back to the app.
+ *
+ * - embarko://auth?token=…&state=… : the sign-in token, from the website's
+ *   bridge (hostnsoft /api/auth/connector-callback). Also under the other names
+ *   the web panel accepts (hostnsoft app/lib/session.tsx), in the query or
+ *   after a "#".
+ * - embarko://auth?auth_error=…: the sign-in did not finish.
  */
 const TOKEN_KEYS = [
   'proxy_auth_token',
@@ -13,7 +17,9 @@ const TOKEN_KEYS = [
 ];
 
 export type SignInReturn =
-  { kind: 'token'; token: string } | { kind: 'error'; code: string } | { kind: 'none' };
+  | { kind: 'token'; token: string; state: string | null }
+  | { kind: 'error'; code: string }
+  | { kind: 'none' };
 
 function params(part: string): Map<string, string> {
   const out = new Map<string, string>();
@@ -41,7 +47,7 @@ export function parseSignInReturn(url: string): SignInReturn {
   const all = new Map([...params(hash), ...params(query)]);
   for (const key of TOKEN_KEYS) {
     const token = all.get(key);
-    if (token) return { kind: 'token', token };
+    if (token) return { kind: 'token', token, state: all.get('state') ?? null };
   }
   const code = all.get('auth_error');
   if (code !== undefined) return { kind: 'error', code };
@@ -57,8 +63,15 @@ export function isSignInReturn(url: string): boolean {
 export function signInErrorMessage(code: string): string {
   switch (code) {
     case 'invalid_token':
+    case 'state_mismatch':
       return 'That sign-in link was invalid or expired. Please try again.';
     default:
       return 'Sign-in didn’t complete. Please try again.';
   }
+}
+
+/** The sign-in page's address, with where to return and the state to bring back. */
+export function signInPageUrl(base: string, returnTo: string, state: string): string {
+  const q = new URLSearchParams({ redirect_uri: returnTo, state });
+  return `${base}${base.includes('?') ? '&' : '?'}${q.toString()}`;
 }
