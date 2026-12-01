@@ -68,7 +68,8 @@ export async function finishSignIn(returnedUrl: string): Promise<void> {
       setAuthError(signInErrorMessage('state_mismatch'));
       return;
     }
-    await signInWithToken(back.token);
+    // The website exchanged this token before sending it back.
+    await signInWithToken(back.token, { exchanged: true });
   } else if (back.kind === 'error') {
     takePendingSignIn();
     capture('auth_failed', { code: back.code });
