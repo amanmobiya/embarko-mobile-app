@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
-import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import * as WebBrowser from 'expo-web-browser';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
@@ -49,7 +50,7 @@ const KEEP_AFTER_LEAVING_MS = 5_000;
  */
 export default function AppScreen() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
-  const router = useRouter();
+  const router = useSafeRouter();
   const { project, loading, error } = useProject(projectId);
 
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -63,7 +64,7 @@ export default function AppScreen() {
 }
 
 function OpenApp({ project: p, onBack }: { project: Project; onBack: () => void }) {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const companyId = useSession((s) => s.activeCompanyId);
   // A preview picked in the switcher takes the App tab: its own address,

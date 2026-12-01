@@ -1,7 +1,7 @@
 import { FlashList } from '@shopify/flash-list';
 import { useMutation } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { memo, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -45,7 +45,7 @@ const FIND_FROM = 8;
  * visit's copy.
  */
 export default function MembersScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const companyId = useSession((s) => s.activeCompanyId);
   const workspace = useActiveWorkspace()?.companyName || 'your workspace';

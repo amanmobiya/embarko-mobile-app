@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import * as WebBrowser from 'expo-web-browser';
 import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { toast } from 'sonner-native';
@@ -29,7 +29,7 @@ const STATUS = { pending: 'Waiting for review', approved: 'On the page', rejecte
  * page lives there, so this list stays a list.
  */
 export default function ShowcaseScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const companyId = useSession((s) => s.activeCompanyId);
   const canCreate = usePermissions().can('workspace.manage');

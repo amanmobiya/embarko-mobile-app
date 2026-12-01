@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Linking from 'expo-linking';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import type { ComponentType } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { toast } from 'sonner-native';
@@ -29,7 +29,7 @@ import { EXPLORE_MORE_URL } from '@/shared/site';
  * not the workspace's.
  */
 export default function ProfileScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const me = useSession((s) => s.me);
   const companyId = useSession((s) => s.activeCompanyId);
   const refreshSession = useSession((s) => s.refresh);

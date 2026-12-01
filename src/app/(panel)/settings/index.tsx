@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
 import Constants from 'expo-constants';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -33,7 +33,7 @@ const APPEARANCES: { value: Appearance; label: string }[] = [
  * settings are kept apart.
  */
 export default function SettingsScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const companyId = useSession((s) => (s.status === 'authed' ? s.activeCompanyId : null));
   const refreshSession = useSession((s) => s.refresh);
   const { can, role } = usePermissions();

@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -22,7 +23,7 @@ import type { AccessLevel } from '@/shared/types';
  */
 export default function MemberAppsSheet() {
   const { userId } = useLocalSearchParams<{ userId: string }>();
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const companyId = useSession((s) => s.activeCompanyId);

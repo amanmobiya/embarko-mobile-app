@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import * as WebBrowser from 'expo-web-browser';
 import { useState } from 'react';
 import {
@@ -44,7 +45,7 @@ import type { Project, ShowcaseCollectionDetail, ShowcaseListing } from '@/share
  */
 export default function ShowcasePageScreen() {
   const { collectionId } = useLocalSearchParams<{ collectionId: string }>();
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const companyId = useSession((s) => s.activeCompanyId);
   const { can } = usePermissions();

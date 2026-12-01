@@ -16,9 +16,13 @@ export default function MembersStack() {
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
     >
       <Stack.Screen name="index" />
-      <Stack.Screen name="[userId]" options={sheet} />
-      <Stack.Screen name="apps" options={sheet} />
-      <Stack.Screen name="invite" options={sheet} />
+      <Stack.Screen
+        name="[userId]"
+        options={sheet}
+        dangerouslySingular={(name, params) => `${name}-${params.userId}`}
+      />
+      <Stack.Screen name="apps" options={sheet} dangerouslySingular />
+      <Stack.Screen name="invite" options={sheet} dangerouslySingular />
     </Stack>
   );
 }

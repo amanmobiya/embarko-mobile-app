@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import type { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -19,7 +19,7 @@ export function PageFrame({
   appName?: string;
   children: ReactNode;
 }) {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   return (
     <SafeAreaView edges={['top']} className="flex-1 bg-background">

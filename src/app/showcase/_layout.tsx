@@ -8,6 +8,13 @@ export default function ShowcaseStack() {
   return (
     <Stack
       screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.background } }}
-    />
+    >
+      <Stack.Screen name="index" />
+      <Stack.Screen
+        name="[collectionId]"
+        dangerouslySingular={(name, params) => `${name}-${params.collectionId}`}
+      />
+      <Stack.Screen name="new" dangerouslySingular />
+    </Stack>
   );
 }
