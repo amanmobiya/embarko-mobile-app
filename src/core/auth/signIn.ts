@@ -3,22 +3,27 @@ import * as WebBrowser from 'expo-web-browser';
 
 import { capture } from '@/core/analytics/posthog';
 import { env } from '@/core/config/env';
+import { takePendingSignIn, writePendingSignIn } from '@/core/storage/secure';
 
-import { parseSignInReturn, signInErrorMessage } from './returnUrl';
+import { randomString } from './random';
+import { parseSignInReturn, signInErrorMessage, signInPageUrl } from './returnUrl';
 import { useSession } from './session';
 
-/** False until the backend team's sign-in page exists (EXPO_PUBLIC_SIGN_IN_URL). */
+/** False until EXPO_PUBLIC_SIGN_IN_URL is set (https://embarko.ai/connector/login). */
 export const signInConnected = env.signInUrl !== null;
 
+/** A sign-in left open longer than this is not finished. */
+const PENDING_MAX_MS = 15 * 60 * 1000;
+
 /**
- * Opens the sign-in page in the system's secure browser and finishes the
- * sign-in with the token it returns to <scheme>://auth?token=… .
+ * Opens the website's sign-in page (/connector/login, the same page the AI
+ * connector uses) in the phone's secure browser. After MSG91, the website
+ * sends the browser to <scheme>://auth?token=…&state=… .
+ *
+ * The token travels in that link for now (owner, 2026-11-30). Later
+ * hostnsoft-api swaps a one-time code for it, so a token never does.
  *
  * Never a WebView: Google refuses to sign in inside one.
- *
- * TO CONFIRM with the backend team when the page exists: the name of the
- * parameter that tells the page where to return. `redirect_uri` is a
- * placeholder until then.
  */
 export async function startSignIn(): Promise<void> {
   const { setAuthError } = useSession.getState();
@@ -29,11 +34,14 @@ export async function startSignIn(): Promise<void> {
   setAuthError(null);
   capture('auth_started');
 
-  const returnTo = Linking.createURL('auth');
-  const joiner = env.signInUrl.includes('?') ? '&' : '?';
-  const url = `${env.signInUrl}${joiner}redirect_uri=${encodeURIComponent(returnTo)}`;
+  const state = randomString(32);
+  writePendingSignIn({ state, at: Date.now() });
 
-  const result = await WebBrowser.openAuthSessionAsync(url, returnTo);
+  const returnTo = Linking.createURL('auth');
+  const result = await WebBrowser.openAuthSessionAsync(
+    signInPageUrl(env.signInUrl, returnTo, state),
+    returnTo,
+  );
   // Closed without signing in: nothing to say.
   if (result.type !== 'success') return;
 
@@ -48,11 +56,21 @@ let handledToken: string | null = null;
 export async function finishSignIn(returnedUrl: string): Promise<void> {
   const { setAuthError, signInWithToken } = useSession.getState();
   const back = parseSignInReturn(returnedUrl);
+
   if (back.kind === 'token') {
     if (back.token === handledToken) return;
     handledToken = back.token;
+    // Only a sign-in this phone started: a link made by someone else must not
+    // sign the phone in to their account.
+    const pending = takePendingSignIn();
+    if (!pending || Date.now() - pending.at > PENDING_MAX_MS || pending.state !== back.state) {
+      capture('auth_failed', { code: 'state_mismatch' });
+      setAuthError(signInErrorMessage('state_mismatch'));
+      return;
+    }
     await signInWithToken(back.token);
   } else if (back.kind === 'error') {
+    takePendingSignIn();
     capture('auth_failed', { code: back.code });
     setAuthError(signInErrorMessage(back.code));
   }
