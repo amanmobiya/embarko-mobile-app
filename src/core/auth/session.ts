@@ -42,8 +42,12 @@ interface SessionState {
   boot: () => void;
   /** Asks the API who is signed in. Safe to call again (pull to refresh, Try again). */
   refresh: () => Promise<void>;
-  /** Finishes a sign-in with the token the sign-in page returned. */
-  signInWithToken: (token: string) => Promise<void>;
+  /**
+   * Finishes a sign-in with the token the sign-in page returned. `exchanged`:
+   * the website's bridge already exchanged it (hostnsoft
+   * /api/auth/connector-callback answers only after the API accepted it).
+   */
+  signInWithToken: (token: string, options?: { exchanged?: boolean }) => Promise<void>;
   setAuthError: (message: string | null) => void;
   setActiveWorkspace: (companyId: string) => void;
   signOut: () => Promise<void>;
@@ -115,14 +119,18 @@ export const useSession = create<SessionState>((set, get) => ({
     }
   },
 
-  signInWithToken: async (fresh) => {
+  signInWithToken: async (fresh, options) => {
     set({ authError: null, status: 'loading' });
     try {
-      // The API learns the token here. A token it has already seen is refused
-      // or ignored, and /auth/me below is what decides either way.
-      await exchangeToken(fresh).catch((e) => {
-        if (!isRefused(e)) throw e;
-      });
+      // The API learns the token here. The sign-in page's bridge already did
+      // this before it sent the token back, so that path skips it: a second
+      // exchange was one more full wait before Home. A token it has already
+      // seen is refused or ignored, and /auth/me below decides either way.
+      if (!options?.exchanged) {
+        await exchangeToken(fresh).catch((e) => {
+          if (!isRefused(e)) throw e;
+        });
+      }
       const me = await fetchMe(fresh);
       // A sign-in may be somebody else: drop what was remembered first.
       local.clearAll();
