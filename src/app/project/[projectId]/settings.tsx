@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { toast } from 'sonner-native';
@@ -65,7 +66,7 @@ export default function AppSettingsPage() {
 }
 
 function Body({ project: p }: { project: Project }) {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const companyId = useSession((s) => s.activeCompanyId);
   const me = useSession((s) => s.me);

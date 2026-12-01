@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { Pressable, ScrollView, Text } from 'react-native';
 
 import { usePermissions } from '@/core/auth/usePermissions';
@@ -14,7 +14,7 @@ import { useProjects } from '@/features/home/useProjects';
  * quiet link away for an AI that asks for one.
  */
 export default function ConnectScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const { can, settled } = usePermissions();
   const allowed = !settled || can('tokens.manage');
   const count = useProjects().data?.length ?? 0;

@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -23,7 +23,7 @@ import { HOME } from '@/features/home/strings';
  * has.
  */
 export default function WorkspaceMenuSheet() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const me = useSession((s) => s.me);

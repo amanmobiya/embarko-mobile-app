@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import type { ComponentType } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 
@@ -103,7 +103,7 @@ function itemsFor(project: Project): Item[] {
 }
 
 export function DetailsTab({ project, mayAsk }: { project: Project; mayAsk: boolean }) {
-  const router = useRouter();
+  const router = useSafeRouter();
   const items = itemsFor(project).filter((it) => !(it.serverOnly && project.kind === 'static'));
   return (
     <ScrollView contentContainerClassName="pb-10">

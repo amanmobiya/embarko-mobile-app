@@ -1,5 +1,6 @@
 import * as Clipboard from 'expo-clipboard';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import type { ComponentType } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -34,7 +35,7 @@ export default function AppMenuSheet() {
     projectId: string;
     previewId?: string;
   }>();
-  const router = useRouter();
+  const router = useSafeRouter();
   const insets = useSafeAreaInsets();
   const companyId = useSession((s) => s.activeCompanyId);
   const { project: p } = useProject(projectId);

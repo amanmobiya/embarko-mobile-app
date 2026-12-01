@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { ScrollView, Switch, Text, TextInput, View } from 'react-native';
 
@@ -29,7 +29,7 @@ const INTRO_MAX = 200;
  * extra content are left to your AI, from the page's screen.
  */
 export default function NewShowcaseScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const companyId = useSession((s) => s.activeCompanyId);
   const canCreate = usePermissions().can('workspace.manage');

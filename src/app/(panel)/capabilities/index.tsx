@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
@@ -29,7 +29,7 @@ import {
  * frame. Only the pay-as-you-use switch is read from the API.
  */
 export default function CapabilitiesScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const payg = usePayg();
 
   function askTurnOff() {

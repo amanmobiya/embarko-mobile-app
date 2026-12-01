@@ -1,5 +1,5 @@
 import { FlashList } from '@shopify/flash-list';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, RefreshControl, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -35,7 +35,7 @@ const FIND_FROM = 11;
  * copy.
  */
 export default function HomeScreen() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const workspace = useActiveWorkspace();
   const { can, settled, role } = usePermissions();

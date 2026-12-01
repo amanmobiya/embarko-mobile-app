@@ -12,6 +12,7 @@ export default function CapabilitiesStack() {
       <Stack.Screen name="index" />
       <Stack.Screen
         name="[id]"
+        dangerouslySingular={(name, params) => `${name}-${params.id}`}
         options={{
           presentation: 'formSheet',
           sheetAllowedDetents: [0.6, 0.95],

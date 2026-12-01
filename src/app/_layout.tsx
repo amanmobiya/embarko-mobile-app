@@ -86,15 +86,19 @@ export default function RootLayout() {
           <Stack.Protected guard={status === 'authed'}>
             <Stack.Screen name="(panel)" />
             {/* An app opens over the tabs, so it gets the full height. */}
-            <Stack.Screen name="project/[projectId]" />
-            <Stack.Screen name="billing" />
-            <Stack.Screen name="profile" />
-            <Stack.Screen name="refer" />
-            <Stack.Screen name="showcase" />
-            <Stack.Screen name="connect" />
+            <Stack.Screen
+              name="project/[projectId]"
+              dangerouslySingular={(name, params) => `${name}-${params.projectId}`}
+            />
+            <Stack.Screen name="billing" dangerouslySingular />
+            <Stack.Screen name="profile" dangerouslySingular />
+            <Stack.Screen name="refer" dangerouslySingular />
+            <Stack.Screen name="showcase" dangerouslySingular />
+            <Stack.Screen name="connect" dangerouslySingular />
             {/* Short choices are native bottom sheets, not full screens. */}
             <Stack.Screen
               name="put-online"
+              dangerouslySingular
               options={{
                 presentation: 'formSheet',
                 sheetAllowedDetents: 'fitToContents',
@@ -104,6 +108,7 @@ export default function RootLayout() {
             />
             <Stack.Screen
               name="workspace-menu"
+              dangerouslySingular
               options={{
                 presentation: 'formSheet',
                 sheetAllowedDetents: [0.5, 0.9],

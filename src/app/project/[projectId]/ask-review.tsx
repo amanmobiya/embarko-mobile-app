@@ -1,5 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -20,7 +21,7 @@ import { forgetPreviews, usePreviews } from '@/features/app-detail/previews';
  */
 export default function AskReviewSheet() {
   const { projectId, previewId } = useLocalSearchParams<{ projectId: string; previewId: string }>();
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const companyId = useSession((s) => s.activeCompanyId);

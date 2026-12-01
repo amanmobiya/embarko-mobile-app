@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query';
 import * as Clipboard from 'expo-clipboard';
-import { useRouter } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { Pressable, ScrollView, Share, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -36,7 +36,7 @@ type SendResult = { email: string; ok: boolean; message?: string };
  * the web panel's InviteDialog and InviteLink).
  */
 export default function InviteSheet() {
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const companyId = useSession((s) => s.activeCompanyId);

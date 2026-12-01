@@ -1,4 +1,5 @@
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -17,7 +18,7 @@ import { relativeTime } from '@/shared/format';
  */
 export default function PreviewsSheet() {
   const { projectId } = useLocalSearchParams<{ projectId: string }>();
-  const router = useRouter();
+  const router = useSafeRouter();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const { project } = useProject(projectId);

@@ -1,6 +1,7 @@
 import cronstrue from 'cronstrue';
 import * as Clipboard from 'expo-clipboard';
-import { useLocalSearchParams, useRouter } from 'expo-router';
+import { useLocalSearchParams } from 'expo-router';
+import { useSafeRouter } from '@/core/navigation/useSafeRouter';
 import { useState } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -92,7 +93,7 @@ function Body({
   row: PreviewRow;
   start: 'ask' | 'update';
 }) {
-  const router = useRouter();
+  const router = useSafeRouter();
   const companyId = useSession((s) => s.activeCompanyId);
   const pick = usePreviewPick((s) => s.pick);
   const [step, setStep] = useState<Step>({ kind: start });
